@@ -22,6 +22,7 @@ namespace API.DTO.Response.Ventas
         public string? NombreUsuario { get; set; }
         public string? NombreCliente { get; set; }
         public string Estado { get; set; } = "Activa";
+        public List<string> Productos { get; set; } = new();
     }
 
     public class VentaListResponse

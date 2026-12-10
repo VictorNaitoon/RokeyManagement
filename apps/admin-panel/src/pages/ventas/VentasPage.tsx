@@ -122,6 +122,22 @@ export function VentasPage() {
       },
     },
     {
+      id: 'productos',
+      header: 'Producto',
+      accessorFn: (venta) => venta.productos?.join(', ') ?? '',
+      cell: ({ getValue }) => {
+        const productos = getValue() as string;
+        if (!productos) {
+          return <span className="text-muted-foreground">-</span>;
+        }
+        return (
+          <span className="block max-w-[220px] truncate" title={productos}>
+            {productos}
+          </span>
+        );
+      },
+    },
+    {
       accessorKey: 'usuarioNombre',
       header: 'Vendedor',
       cell: ({ getValue }) => {

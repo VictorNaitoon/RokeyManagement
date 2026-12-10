@@ -84,6 +84,7 @@ export function useVentas(options: UseVentasOptions = {}) {
         usuarioNombre: item.nombreUsuario ?? '',
         idCliente: item.idCliente,
         clienteNombre: item.nombreCliente ?? '',
+        productos: item.productos ?? [],
       }));
       return {
         ventas,

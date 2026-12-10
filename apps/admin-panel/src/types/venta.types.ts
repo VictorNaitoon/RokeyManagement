@@ -22,6 +22,7 @@ export interface Venta {
   usuarioNombre?: string;
   idCliente?: number | null;
   clienteNombre?: string;
+  productos?: string[];
   anulacionFecha?: string | null;
   anulacionUsuarioId?: number | null;
   anulacionUsuarioNombre?: string | null;
