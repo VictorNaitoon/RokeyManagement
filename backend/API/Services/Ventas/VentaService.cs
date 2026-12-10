@@ -402,7 +402,11 @@ namespace API.Services.Ventas
                     TotalVenta = v.TotalVenta,
                     NombreUsuario = v.Usuario != null ? v.Usuario.Nombre + " " + v.Usuario.Apellido : null,
                     NombreCliente = v.Cliente != null ? v.Cliente.Nombre : null,
-                    Estado = v.Anulada ? "Anulada" : "Activa"
+                    Estado = v.Anulada ? "Anulada" : "Activa",
+                    Productos = v.DetallesVenta
+                        .OrderBy(d => d.Id)
+                        .Select(d => d.Producto.Nombre)
+                        .ToList()
                 })
                 .ToListAsync(ct);
 
