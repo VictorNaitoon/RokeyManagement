@@ -1,6 +1,7 @@
 import type { CajaActualDTO, EstadoCajaResponse } from '@/hooks/useCaja';
 import { Skeleton } from '@/components/ui/skeleton';
-import { WalletIcon, ClockIcon, ShoppingCartIcon, BanknoteIcon, CircleHelpIcon } from 'lucide-react';
+import { HelpTip } from '@/components/ui/help-tip';
+import { WalletIcon, ClockIcon, ShoppingCartIcon, BanknoteIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface KpiMovimiento {
@@ -124,9 +125,7 @@ export function KPICards({ cajaActual, movimientos, ganancia, gananciaLoading = 
       <div className="flex items-center gap-2 mb-2">
         <BanknoteIcon className="h-5 w-5 text-primary" />
         <span className="text-sm font-medium text-foreground">Ganancia del día</span>
-        <span title={totalAyuda} aria-label={totalAyuda} className="cursor-help text-muted-foreground">
-          <CircleHelpIcon className="h-4 w-4" />
-        </span>
+        <HelpTip label="Ayuda sobre la ganancia del día">{totalAyuda}</HelpTip>
       </div>
       <div className={cn('text-2xl font-bold', ganancia != null && ganancia < 0 ? 'text-red-600' : 'text-green-600')}>
         {gananciaLoading ? '…' : (totalDiaFmt ?? '—')}
