@@ -21,6 +21,8 @@ export interface ImageUploadProps {
   disabled?: boolean;
   className?: string;
   placeholder?: string;
+  /** Texto alternativo de la imagen (por defecto, imagen de producto). */
+  alt?: string;
 }
 
 // Cloudinary configuration — DO NOT CHANGE (preset/folder/cloudName locked)
@@ -125,6 +127,7 @@ export function ImageUpload({
   disabled = false,
   className,
   placeholder = 'Subir imagen',
+  alt = 'Imagen del producto',
 }: ImageUploadProps) {
   const [isUploading, setIsUploading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -315,7 +318,7 @@ export function ImageUpload({
     return (
       <div className={cn('relative inline-block', className)}>
         <div className="relative w-32 h-32 rounded-lg overflow-hidden border">
-          <img src={value} alt="Imagen del producto" className="w-full h-full object-cover" />
+          <img src={value} alt={alt} className="w-full h-full object-cover" />
           {!disabled && (
             <button
               onClick={handleRemove}

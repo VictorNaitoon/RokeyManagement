@@ -38,7 +38,12 @@ const NEGOCIO_QUERY_CONFIG = {
   refetchOnWindowFocus: false,
 };
 
-export function useNegocio() {
+export interface UseNegocioOptions {
+  /** Si es false, no se dispara el fetch (ej. SuperAdmin, que recibe 403). */
+  enabled?: boolean;
+}
+
+export function useNegocio(options: UseNegocioOptions = {}) {
   return useQuery({
     queryKey: ['negocio'],
     queryFn: async () => {
@@ -64,6 +69,7 @@ export function useNegocio() {
       } as Negocio;
     },
     ...NEGOCIO_QUERY_CONFIG,
+    enabled: options.enabled ?? true,
   });
 }
 
