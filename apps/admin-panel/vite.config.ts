@@ -19,6 +19,8 @@ export default defineConfig({
       'src/tests/useInformes.test.ts',
       'src/tests/imageUploadCamera.test.tsx',
       'src/tests/CompraDetalleDialog.test.tsx',
+      'src/tests/negocioLogoUpload.test.tsx',
+      'src/tests/dashboardHeaderLogo.test.tsx',
     ],
   },
   server: {

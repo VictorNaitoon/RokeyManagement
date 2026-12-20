@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { authStore } from '@/stores/authStore';
+import { useNegocio } from '@/hooks/useNegocio';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -144,6 +145,9 @@ function LogoutIcon({ className }: { className?: string }) {
 export function DashboardLayout() {
   const location = useLocation();
   const { user, logout, isLoggingOut } = authStore();
+  const isSuperAdmin = user?.rol === 'SuperAdmin';
+  // SuperAdmin no tiene negocio: GET /api/v1/negocio responde 403.
+  const { data: negocio } = useNegocio({ enabled: !isSuperAdmin });
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -171,7 +175,6 @@ export function DashboardLayout() {
 
   const closeMobile = () => setMobileOpen(false);
 
-  const isSuperAdmin = user?.rol === 'SuperAdmin';
   const baseNav: Array<{ name: string; href: string; icon: any; roles?: string[] }> = isSuperAdmin ? superAdminNavigation : navigation;
   const filteredNav = baseNav.filter((item) => {
     if (isSuperAdmin) return true;
@@ -245,10 +248,18 @@ export function DashboardLayout() {
           <div className="flex items-center gap-4">
             {user && (
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-sm font-medium">
-                  {(user.nombre?.charAt(0) || user.email.charAt(0).toUpperCase())}
-                  {user.apellido?.charAt(0) || ''}
-                </div>
+                {negocio?.logoURL ? (
+                  <img
+                    src={negocio.logoURL}
+                    alt="Logo del negocio"
+                    className="w-8 h-8 rounded-full object-cover border border-border bg-white"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-sm font-medium">
+                    {(user.nombre?.charAt(0) || user.email.charAt(0).toUpperCase())}
+                    {user.apellido?.charAt(0) || ''}
+                  </div>
+                )}
                 <span className="text-sm font-medium hidden sm:inline">{user.nombre || user.email}</span>
               </div>
             )}

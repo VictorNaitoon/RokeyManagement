@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { ImageUpload } from '@/components/ui/ImageUpload';
 
 type Tab = 'perfil' | 'negocio' | 'usuarios';
 
@@ -285,8 +286,14 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
             {!isDueño && <p className="text-xs text-muted-foreground">Actual: {intToTipoLabel[form.tipo] ?? form.tipo}</p>}
           </div>
           <div className="space-y-2 md:col-span-2">
-            <Label>Logo URL</Label>
-            <Input value={form.logoURL} onChange={(e) => setForm({ ...form, logoURL: e.target.value })} disabled={!isDueño} placeholder="https://..." />
+            <Label>Logo del negocio</Label>
+            <ImageUpload
+              value={form.logoURL || null}
+              onChange={(url) => setForm({ ...form, logoURL: url })}
+              disabled={!isDueño}
+              placeholder="Subir logo"
+              alt="Logo del negocio"
+            />
           </div>
         </div>
 
