@@ -20,6 +20,7 @@ export default defineConfig({
       'src/tests/imageUploadCamera.test.tsx',
       'src/tests/CompraDetalleDialog.test.tsx',
       'src/tests/negocioLogoUpload.test.tsx',
+      'src/tests/negocioBannerUpload.test.tsx',
       'src/tests/dashboardHeaderLogo.test.tsx',
     ],
   },

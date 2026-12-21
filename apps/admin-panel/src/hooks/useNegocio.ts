@@ -8,6 +8,7 @@ export interface Negocio {
   cuit: string;
   direccion: string;
   logoURL?: string | null;
+  bannerURL?: string | null;
   estado: string;
   tipo: string;
   ingresosBrutos: number;
@@ -25,6 +26,7 @@ export interface ActualizarNegocioRequest {
   cuit: string;
   direccion: string;
   logoURL?: string | null;
+  bannerURL?: string | null;
   telefono?: string | null;
   email?: string | null;
   puntoDeVenta?: string | null;
@@ -56,6 +58,7 @@ export function useNegocio(options: UseNegocioOptions = {}) {
         cuit: d.cuit ?? d.CUIT ?? '',
         direccion: d.direccion ?? d.Direccion ?? '',
         logoURL: d.logoURL ?? d.LogoURL ?? null,
+        bannerURL: d.bannerURL ?? d.BannerURL ?? null,
         estado: d.estado ?? d.Estado ?? '',
         tipo: d.tipo ?? d.Tipo ?? '',
         ingresosBrutos: d.ingresosBrutos ?? d.IngresosBrutos ?? 0,
@@ -73,7 +76,7 @@ export function useNegocio(options: UseNegocioOptions = {}) {
   });
 }
 
-export function useUpdateNegocio() {
+export function useUpdateNegocio(successMessage = 'Datos del negocio actualizados') {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: ActualizarNegocioRequest) => {
@@ -81,7 +84,7 @@ export function useUpdateNegocio() {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Datos del negocio actualizados');
+      toast.success(successMessage);
       queryClient.invalidateQueries({ queryKey: ['negocio'] });
     },
     onError: (error: unknown) => {
