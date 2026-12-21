@@ -23,6 +23,8 @@ export default defineConfig({
       'src/tests/negocioBannerUpload.test.tsx',
       'src/tests/dashboardHeaderLogo.test.tsx',
       'src/tests/dashboardBanner.test.tsx',
+      'src/tests/dashboardBannerAccess.test.tsx',
+      'src/tests/negocioBannerAccess.test.tsx',
     ],
   },
   server: {
