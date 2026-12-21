@@ -87,6 +87,7 @@ namespace API.Services.Negocios
             negocio.CUIT = request.CUIT;
             negocio.Direccion = request.Direccion;
             negocio.LogoURL = request.LogoURL;
+            negocio.BannerURL = request.BannerURL;
             negocio.Telefono = request.Telefono;
             negocio.Email = request.Email;
             negocio.PuntoDeVenta = request.PuntoDeVenta;
@@ -111,6 +112,7 @@ namespace API.Services.Negocios
                 CUIT = negocio.CUIT,
                 Direccion = negocio.Direccion,
                 LogoURL = negocio.LogoURL,
+                BannerURL = negocio.BannerURL,
                 Estado = negocio.Estado.ToString(),
                 Tipo = negocio.Tipo.ToString(),
                 IngresosBrutos = negocio.IngresosBrutos,
