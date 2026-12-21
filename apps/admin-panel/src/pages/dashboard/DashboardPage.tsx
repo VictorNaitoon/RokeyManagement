@@ -7,21 +7,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import {
-  Clock,
-  FileText,
-  Package,
-  RefreshCw,
-  ShoppingCart,
-  Truck,
-  WifiOff,
-} from 'lucide-react';
+import { FileText, Package, RefreshCw, ShoppingCart, Truck, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { authStore } from '@/stores/authStore';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import {
   AlertasStockPanel,
+  DashboardBanner,
   DashboardSkeleton,
   ResumenHoy,
   UltimasVentas,
@@ -99,19 +92,6 @@ export function DashboardPage() {
     return () => clearInterval(interval);
   }, [dataUpdatedAt]);
 
-  // Format relative time in Spanish
-  const formatSecondsAgo = (seconds: number): string => {
-    if (seconds < 60) {
-      return seconds === 1 ? '1 segundo' : `${seconds} segundos`;
-    }
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) {
-      return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
-    }
-    const hours = Math.floor(minutes / 60);
-    return hours === 1 ? '1 hora' : `${hours} horas`;
-  };
-
   // First load only: background refetches must NOT blank the page
   if (isLoading) {
     return <DashboardSkeleton />;
@@ -119,29 +99,16 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header - Inicio */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Inicio</h1>
-          <p className="text-muted-foreground">
-            {user?.nombre ? `Bienvenido, ${user.nombre}` : 'Bienvenido al sistema de gestión'}
-            {user?.nombre ? ' — sistema de gestión' : ''}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-          {lastUpdated && (
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-4 w-4" />
-              <span>Actualizado hace {formatSecondsAgo(secondsAgo)}</span>
-            </div>
-          )}
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            <RefreshCw className={`h-4 w-4 mr-1.5 ${isFetching ? 'animate-spin' : ''}`} />
-            Actualizar
-          </Button>
-        </div>
-      </div>
+      {/* Cover banner: replaces the welcome header block */}
+      <DashboardBanner
+        userName={user?.nombre}
+        canEdit={rol === 'Dueño'}
+        enabled={rol !== 'SuperAdmin'}
+        lastUpdated={lastUpdated}
+        secondsAgo={secondsAgo}
+        isFetching={isFetching}
+        onRefresh={() => refetch()}
+      />
 
       {/* Connection warning - the page stays usable when a single query fails */}
       {error && (
