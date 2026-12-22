@@ -62,6 +62,15 @@ namespace API.Data
         {
             base.OnModelCreating(modelBuilder);
             // Configuración adicional si es necesario
+
+            // --- NEGOCIO ---
+            // Punto de enfoque de la portada: centrado por defecto para negocios existentes.
+            modelBuilder.Entity<Negocio>()
+                .Property(n => n.BannerPositionX)
+                .HasDefaultValue(50);
+            modelBuilder.Entity<Negocio>()
+                .Property(n => n.BannerPositionY)
+                .HasDefaultValue(50);
             /// <summary>
             /// Regla General: Evitar borrados en cascada para mantener el historial contable.
             /// </summary>

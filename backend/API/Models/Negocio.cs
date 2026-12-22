@@ -46,6 +46,17 @@ namespace API.Models
         [MaxLength(500)]
         public string? BannerURL { get; set; }
         /// <summary>
+        /// Punto de enfoque horizontal de la portada (0–100). 50 = centrado.
+        /// Se aplica con object-position al recortar la imagen en el marco 3:1.
+        /// </summary>
+        [Range(0, 100)]
+        public int BannerPositionX { get; set; } = 50;
+        /// <summary>
+        /// Punto de enfoque vertical de la portada (0–100). 50 = centrado.
+        /// </summary>
+        [Range(0, 100)]
+        public int BannerPositionY { get; set; } = 50;
+        /// <summary>
         /// Es un campo obligatorio que almacena el estado del negocio, que puede ser "Activo", "Inactivo" o "Suspendido".
         /// </summary>
         [Required]

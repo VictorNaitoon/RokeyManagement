@@ -88,6 +88,8 @@ namespace API.Services.Negocios
             negocio.Direccion = request.Direccion;
             negocio.LogoURL = request.LogoURL;
             negocio.BannerURL = request.BannerURL;
+            negocio.BannerPositionX = Math.Clamp(request.BannerPositionX ?? negocio.BannerPositionX, 0, 100);
+            negocio.BannerPositionY = Math.Clamp(request.BannerPositionY ?? negocio.BannerPositionY, 0, 100);
             negocio.Telefono = request.Telefono;
             negocio.Email = request.Email;
             negocio.PuntoDeVenta = request.PuntoDeVenta;
@@ -113,6 +115,8 @@ namespace API.Services.Negocios
                 Direccion = negocio.Direccion,
                 LogoURL = negocio.LogoURL,
                 BannerURL = negocio.BannerURL,
+                BannerPositionX = negocio.BannerPositionX,
+                BannerPositionY = negocio.BannerPositionY,
                 Estado = negocio.Estado.ToString(),
                 Tipo = negocio.Tipo.ToString(),
                 IngresosBrutos = negocio.IngresosBrutos,
