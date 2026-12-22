@@ -26,6 +26,7 @@ export default defineConfig({
       'src/tests/dashboardBannerAccess.test.tsx',
       'src/tests/negocioBannerAccess.test.tsx',
       'src/tests/dashboardBannerFocus.test.tsx',
+      'src/tests/verifierBannerFocusProbes.test.tsx',
     ],
   },
   server: {
