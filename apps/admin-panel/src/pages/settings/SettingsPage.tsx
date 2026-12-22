@@ -10,16 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { ImageUpload } from '@/components/ui/ImageUpload';
+import { negocioTipoToInt } from '@/lib/negocio';
 
 type Tab = 'perfil' | 'negocio' | 'usuarios';
-
-const tipoToInt: Record<string, number> = {
-  Cerrajeria: 0,
-  Ferreteria: 1,
-  Ambos: 2,
-  MotoRepuestos: 2,
-  AutoRepuestos: 3,
-};
 
 const intToTipoLabel: Record<number, string> = {
   0: 'Cerrajería',
@@ -194,6 +187,9 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
     puntoDeVenta: '',
     condicionVentas: '',
     logoURL: '',
+    bannerURL: '',
+    bannerPositionX: 50,
+    bannerPositionY: 50,
     tipo: 1,
   });
 
@@ -208,7 +204,10 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
         puntoDeVenta: negocio.puntoDeVenta ?? '',
         condicionVentas: negocio.condicionVentas ?? '',
         logoURL: negocio.logoURL ?? '',
-        tipo: tipoToInt[negocio.tipo] ?? 1,
+        bannerURL: negocio.bannerURL ?? '',
+        bannerPositionX: negocio.bannerPositionX ?? 50,
+        bannerPositionY: negocio.bannerPositionY ?? 50,
+        tipo: negocioTipoToInt[negocio.tipo] ?? 1,
       });
     }
   }, [negocio]);
@@ -231,6 +230,9 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
       puntoDeVenta: form.puntoDeVenta.trim() || null as any,
       condicionVentas: form.condicionVentas.trim() || null as any,
       logoURL: form.logoURL.trim() || null as any,
+      bannerURL: form.bannerURL.trim() || null as any,
+      bannerPositionX: form.bannerPositionX,
+      bannerPositionY: form.bannerPositionY,
       tipo: form.tipo,
     });
   };
@@ -293,6 +295,18 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
               disabled={!isDueño}
               placeholder="Subir logo"
               alt="Logo del negocio"
+            />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label>Portada del dashboard</Label>
+            <ImageUpload
+              value={form.bannerURL || null}
+              onChange={(url) => setForm({ ...form, bannerURL: url })}
+              disabled={!isDueño}
+              placeholder="Subir portada"
+              alt="Portada del negocio"
+              variant="banner"
+              objectPosition={`${form.bannerPositionX}% ${form.bannerPositionY}%`}
             />
           </div>
         </div>

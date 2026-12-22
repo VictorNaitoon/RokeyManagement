@@ -4,6 +4,7 @@
  */
 
 // Inicio sections
+export { DashboardBanner, type DashboardBannerProps } from './DashboardBanner';
 export { ResumenHoy } from './ResumenHoy';
 export { AlertasStockPanel } from './AlertasStockPanel';
 export { UltimasVentas } from './UltimasVentas';

@@ -23,6 +23,10 @@ export interface ImageUploadProps {
   placeholder?: string;
   /** Texto alternativo de la imagen (por defecto, imagen de producto). */
   alt?: string;
+  /** Variante visual: 'square' (por defecto, productos/logo) o 'banner' (portada ancha ~3:1). */
+  variant?: 'square' | 'banner';
+  /** Punto de enfoque de la vista previa, ej. "50% 20%" (object-position). */
+  objectPosition?: string;
 }
 
 // Cloudinary configuration — DO NOT CHANGE (preset/folder/cloudName locked)
@@ -128,7 +132,10 @@ export function ImageUpload({
   className,
   placeholder = 'Subir imagen',
   alt = 'Imagen del producto',
+  variant = 'square',
+  objectPosition,
 }: ImageUploadProps) {
+  const isBanner = variant === 'banner';
   const [isUploading, setIsUploading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const { isLoaded, isLoading, scriptError } = useCloudinaryScript();
@@ -316,9 +323,19 @@ export function ImageUpload({
   // Display current image
   if (value) {
     return (
-      <div className={cn('relative inline-block', className)}>
-        <div className="relative w-32 h-32 rounded-lg overflow-hidden border">
-          <img src={value} alt={alt} className="w-full h-full object-cover" />
+      <div className={cn(isBanner ? 'relative block w-full' : 'relative inline-block', className)}>
+        <div
+          className={cn(
+            'relative overflow-hidden rounded-lg border',
+            isBanner ? 'w-full aspect-[3/1]' : 'w-32 h-32'
+          )}
+        >
+          <img
+            src={value}
+            alt={alt}
+            className="w-full h-full object-cover"
+            style={objectPosition ? { objectPosition } : undefined}
+          />
           {!disabled && (
             <button
               onClick={handleRemove}
@@ -424,7 +441,10 @@ export function ImageUpload({
       )}
 
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <p className="text-xs text-muted-foreground">Formatos: JPG, PNG, WebP, GIF. Máximo 5MB.</p>
+      <p className="text-xs text-muted-foreground">
+        Formatos: JPG, PNG, WebP, GIF. Máximo 5MB.
+        {isBanner && ' Para la portada se recomienda una imagen horizontal (ej. 1200×400).'}
+      </p>
     </div>
   );
 }

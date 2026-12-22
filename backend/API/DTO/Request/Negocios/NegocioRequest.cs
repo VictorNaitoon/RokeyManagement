@@ -6,6 +6,9 @@ namespace API.DTO.Request.Negocios
         public string CUIT { get; set; } = string.Empty;
         public string Direccion { get; set; } = string.Empty;
         public string? LogoURL { get; set; }
+        public string? BannerURL { get; set; }
+        public int? BannerPositionX { get; set; }
+        public int? BannerPositionY { get; set; }
         public string? Telefono { get; set; }
         public string? Email { get; set; }
         public string? PuntoDeVenta { get; set; }
