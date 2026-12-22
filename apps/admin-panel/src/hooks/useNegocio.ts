@@ -9,6 +9,8 @@ export interface Negocio {
   direccion: string;
   logoURL?: string | null;
   bannerURL?: string | null;
+  bannerPositionX?: number | null;
+  bannerPositionY?: number | null;
   estado: string;
   tipo: string;
   ingresosBrutos: number;
@@ -27,6 +29,8 @@ export interface ActualizarNegocioRequest {
   direccion: string;
   logoURL?: string | null;
   bannerURL?: string | null;
+  bannerPositionX?: number | null;
+  bannerPositionY?: number | null;
   telefono?: string | null;
   email?: string | null;
   puntoDeVenta?: string | null;
@@ -59,6 +63,8 @@ export function useNegocio(options: UseNegocioOptions = {}) {
         direccion: d.direccion ?? d.Direccion ?? '',
         logoURL: d.logoURL ?? d.LogoURL ?? null,
         bannerURL: d.bannerURL ?? d.BannerURL ?? null,
+        bannerPositionX: d.bannerPositionX ?? d.BannerPositionX ?? 50,
+        bannerPositionY: d.bannerPositionY ?? d.BannerPositionY ?? 50,
         estado: d.estado ?? d.Estado ?? '',
         tipo: d.tipo ?? d.Tipo ?? '',
         ingresosBrutos: d.ingresosBrutos ?? d.IngresosBrutos ?? 0,

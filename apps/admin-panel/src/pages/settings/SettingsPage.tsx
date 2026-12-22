@@ -188,6 +188,8 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
     condicionVentas: '',
     logoURL: '',
     bannerURL: '',
+    bannerPositionX: 50,
+    bannerPositionY: 50,
     tipo: 1,
   });
 
@@ -203,6 +205,8 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
         condicionVentas: negocio.condicionVentas ?? '',
         logoURL: negocio.logoURL ?? '',
         bannerURL: negocio.bannerURL ?? '',
+        bannerPositionX: negocio.bannerPositionX ?? 50,
+        bannerPositionY: negocio.bannerPositionY ?? 50,
         tipo: negocioTipoToInt[negocio.tipo] ?? 1,
       });
     }
@@ -227,6 +231,8 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
       condicionVentas: form.condicionVentas.trim() || null as any,
       logoURL: form.logoURL.trim() || null as any,
       bannerURL: form.bannerURL.trim() || null as any,
+      bannerPositionX: form.bannerPositionX,
+      bannerPositionY: form.bannerPositionY,
       tipo: form.tipo,
     });
   };
@@ -300,6 +306,7 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
               placeholder="Subir portada"
               alt="Portada del negocio"
               variant="banner"
+              objectPosition={`${form.bannerPositionX}% ${form.bannerPositionY}%`}
             />
           </div>
         </div>

@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ImageUpload } from '@/components/ui/ImageUpload';
+import { BannerFocusEditor } from '@/components/dashboard/BannerFocusEditor';
 import { useNegocio, useUpdateNegocio } from '@/hooks/useNegocio';
 import { buildActualizarNegocioPayload } from '@/lib/negocio';
 
@@ -58,18 +59,26 @@ export function DashboardBanner({
   const { mutate: updateNegocio, isPending } = useUpdateNegocio('Portada actualizada');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [draftBanner, setDraftBanner] = useState<string | null>(null);
+  const [draftPosition, setDraftPosition] = useState({ x: 50, y: 50 });
 
   const bannerURL = negocio?.bannerURL ?? null;
+  const bannerPositionX = negocio?.bannerPositionX ?? 50;
+  const bannerPositionY = negocio?.bannerPositionY ?? 50;
 
   const openDialog = () => {
     setDraftBanner(bannerURL);
+    setDraftPosition({ x: bannerPositionX, y: bannerPositionY });
     setDialogOpen(true);
   };
 
   const handleSave = () => {
     if (!negocio) return;
     updateNegocio(
-      buildActualizarNegocioPayload(negocio, { bannerURL: draftBanner || null }),
+      buildActualizarNegocioPayload(negocio, {
+        bannerURL: draftBanner || null,
+        bannerPositionX: draftPosition.x,
+        bannerPositionY: draftPosition.y,
+      }),
       { onSuccess: () => setDialogOpen(false) }
     );
   };
@@ -81,7 +90,12 @@ export function DashboardBanner({
     >
       <div className="relative h-44 w-full sm:h-56 lg:h-64">
         {bannerURL ? (
-          <img src={bannerURL} alt="Portada del negocio" className="h-full w-full object-cover" />
+          <img
+            src={bannerURL}
+            alt="Portada del negocio"
+            className="h-full w-full object-cover"
+            style={{ objectPosition: `${bannerPositionX}% ${bannerPositionY}%` }}
+          />
         ) : (
           <div
             data-testid="dashboard-banner-fallback"
@@ -153,7 +167,33 @@ export function DashboardBanner({
               onChange={(url) => setDraftBanner(url || null)}
               placeholder="Subir portada"
               alt="Vista previa de la portada"
+              objectPosition={`${draftPosition.x}% ${draftPosition.y}%`}
             />
+
+            {draftBanner && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">Ajustá el encuadre</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setDraftPosition({ x: 50, y: 50 })}
+                  >
+                    Centrar
+                  </Button>
+                </div>
+                <BannerFocusEditor
+                  src={draftBanner}
+                  x={draftPosition.x}
+                  y={draftPosition.y}
+                  onChange={(x, y) => setDraftPosition({ x, y })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Arrastrá la imagen para elegir qué parte se ve en la portada.
+                </p>
+              </div>
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>

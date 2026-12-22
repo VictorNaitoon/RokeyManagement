@@ -32,6 +32,8 @@ export function buildActualizarNegocioPayload(
     condicionVentas: negocio.condicionVentas ?? null,
     logoURL: negocio.logoURL ?? null,
     bannerURL: negocio.bannerURL ?? null,
+    bannerPositionX: negocio.bannerPositionX ?? 50,
+    bannerPositionY: negocio.bannerPositionY ?? 50,
     tipo: negocioTipoToInt[negocio.tipo] ?? 1,
     ...overrides,
   };
