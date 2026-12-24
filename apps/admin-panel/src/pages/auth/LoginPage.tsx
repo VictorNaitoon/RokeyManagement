@@ -155,7 +155,7 @@ export function LoginPage() {
                 'border-border bg-surface',
                 errors.email && 'border-error focus:ring-error'
               )}
-              placeholder={isSuperAdmin ? 'admin@rokeystore.com' : 'correo@ejemplo.com'}
+              placeholder={isSuperAdmin ? 'correo@gmail.com' : 'correo@ejemplo.com'}
             />
             {errors.email && (
               <p className="text-sm text-error">{errors.email.message}</p>
