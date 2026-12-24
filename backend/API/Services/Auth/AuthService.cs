@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using API.Data;
 using API.Models;
+using Microsoft.AspNetCore.Identity;
 
 namespace API.Services.Auth
 {
@@ -40,6 +41,11 @@ namespace API.Services.Auth
 
     public class AuthService : IAuthService
     {
+        private const int LegacySha256HashBytes = 32;
+        private const int LegacySha256Base64Length = 44;
+        private static readonly PasswordHasher<object> PasswordHasher = new();
+        private static readonly object PasswordHasherUser = new();
+
         private readonly AppDbContext _context;
 
         public AuthService(AppDbContext context)
@@ -58,7 +64,7 @@ namespace API.Services.Auth
                 return (null, "Usuario no encontrado");
             }
 
-            if (!VerifyPassword(password, usuario.PasswordHash))
+            if (!VerifyPasswordInternal(password, usuario.PasswordHash, out var needsRehash))
             {
                 return (null, "Contraseña incorrecta");
             }
@@ -68,6 +74,12 @@ namespace API.Services.Auth
             if (negocio == null || negocio.Estado != Enums.EstadoNegocio.Activo)
             {
                 return (null, "El negocio asociado está inactivo o no existe");
+            }
+
+            if (needsRehash)
+            {
+                usuario.PasswordHash = HashPassword(password);
+                await _context.SaveChangesAsync();
             }
 
             return (usuario, null);
@@ -84,9 +96,15 @@ namespace API.Services.Auth
                 return (null, "Super Admin no encontrado");
             }
 
-            if (!VerifyPassword(password, superAdmin.PasswordHash))
+            if (!VerifyPasswordInternal(password, superAdmin.PasswordHash, out var needsRehash))
             {
                 return (null, "Contraseña incorrecta");
+            }
+
+            if (needsRehash)
+            {
+                superAdmin.PasswordHash = HashPassword(password);
+                await _context.SaveChangesAsync();
             }
 
             return (superAdmin, null);
@@ -131,15 +149,73 @@ namespace API.Services.Auth
 
         public static string HashPassword(string password)
         {
-            using var sha256 = SHA256.Create();
-            var hashedBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
-            return Convert.ToBase64String(hashedBytes);
+            return PasswordHasher.HashPassword(PasswordHasherUser, password);
         }
 
         public static bool VerifyPassword(string password, string storedHash)
         {
-            var hash = HashPassword(password);
-            return hash == storedHash;
+            return VerifyPasswordInternal(password, storedHash, out _);
+        }
+
+        private static bool VerifyPasswordInternal(string password, string storedHash, out bool needsRehash)
+        {
+            needsRehash = false;
+
+            if (password == null || string.IsNullOrEmpty(storedHash))
+            {
+                return false;
+            }
+
+            if (IsLegacySha256Hash(storedHash))
+            {
+                using var sha256 = SHA256.Create();
+                var computed = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+                byte[] stored;
+                try
+                {
+                    stored = Convert.FromBase64String(storedHash);
+                }
+                catch (FormatException)
+                {
+                    return false;
+                }
+
+                var matches = stored.Length == computed.Length
+                    && CryptographicOperations.FixedTimeEquals(computed, stored);
+                if (matches)
+                {
+                    needsRehash = true;
+                }
+                return matches;
+            }
+
+            try
+            {
+                var result = PasswordHasher.VerifyHashedPassword(PasswordHasherUser, storedHash, password);
+                if (result == PasswordVerificationResult.Failed)
+                {
+                    return false;
+                }
+
+                needsRehash = result == PasswordVerificationResult.SuccessRehashNeeded;
+                return true;
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException or IndexOutOfRangeException)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsLegacySha256Hash(string storedHash)
+        {
+            if (storedHash.Length != LegacySha256Base64Length)
+            {
+                return false;
+            }
+
+            Span<byte> decoded = stackalloc byte[LegacySha256HashBytes];
+            return Convert.TryFromBase64String(storedHash, decoded, out var written)
+                && written == LegacySha256HashBytes;
         }
 
         /// <summary>
