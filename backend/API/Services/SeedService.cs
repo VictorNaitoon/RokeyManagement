@@ -7,10 +7,13 @@ namespace API.Services
     public class SeedService
     {
         private readonly AppDbContext _context;
+        private readonly IConfiguration _configuration;
 
-        public SeedService(AppDbContext context)
+        public SeedService(AppDbContext context, IConfiguration configuration)
         {
             _context = context;
+            _configuration = configuration;
+
         }
 
         public async Task SeedPlanesAsync()
@@ -80,11 +83,18 @@ namespace API.Services
                 return; // Ya hay Super Admin
             }
 
-            // Credenciales por defecto: admin@rokeystore.com / RoKey2026!
+            var email = _configuration["SuperAdmin:Email"];
+            var password = _configuration["SuperAdmin:Password"];
+
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            {
+                throw new Exception("SuperAdmin credentials are not set in configuration.");
+            }
+
             var superAdmin = new Models.SuperAdmin
             {
-                Email = "admin@rokeystore.com",
-                PasswordHash = AuthService.HashPassword("RoKey2026!"),
+                Email = email,
+                PasswordHash = AuthService.HashPassword(password),
                 Rol = "SuperAdmin",
                 Activo = true
             };
