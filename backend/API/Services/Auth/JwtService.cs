@@ -20,19 +20,24 @@ namespace API.Services.Auth
     public class JwtService : IJwtService
     {
         private readonly IConfiguration _configuration;
+        private readonly SigningCredentials _credentials;
 
         public JwtService(IConfiguration configuration)
         {
             _configuration = configuration;
+
+            var jwtKey = configuration["Jwt:Key"];
+            if (string.IsNullOrWhiteSpace(jwtKey))
+            {
+                throw new InvalidOperationException("Jwt:Key is not configured.");
+            }
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+            _credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         }
 
         public string GenerateToken(Usuario usuario)
         {
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"] ?? "RoKeySuperSecretKey2026!@#$%^&*()")
-            );
-            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
             // Mapeo seguro del rol — maneja roles viejos en la base de datos
             var rol = MapRole(usuario.Rol);
 
@@ -51,7 +56,7 @@ namespace API.Services.Auth
                 audience: _configuration["Jwt:Audience"] ?? "RoKeyApp",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
-                signingCredentials: credentials
+                signingCredentials: _credentials
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
@@ -74,11 +79,6 @@ namespace API.Services.Auth
 
         public string GenerateSuperAdminToken(Models.SuperAdmin superAdmin)
         {
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"] ?? "RoKeySuperSecretKey2026!@#$%^&*()")
-            );
-            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
             var claims = new[]
             {
                 new Claim(JwtRegisteredClaimNames.Sub, superAdmin.Id.ToString()),
@@ -93,7 +93,7 @@ namespace API.Services.Auth
                 audience: _configuration["Jwt:Audience"] ?? "RoKeyApp",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
-                signingCredentials: credentials
+                signingCredentials: _credentials
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
@@ -101,11 +101,6 @@ namespace API.Services.Auth
 
         public string GenerateClienteToken(Cliente cliente)
         {
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"] ?? "RoKeySuperSecretKey2026!@#$%^&*()")
-            );
-            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
             var claims = new[]
             {
                 new Claim(JwtRegisteredClaimNames.Sub, cliente.Id.ToString()),
@@ -121,7 +116,7 @@ namespace API.Services.Auth
                 audience: _configuration["Jwt:Audience"] ?? "RoKeyApp",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(24), // 24 horas para clientes
-                signingCredentials: credentials
+                signingCredentials: _credentials
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
@@ -133,11 +128,6 @@ namespace API.Services.Auth
         /// </summary>
         public string GenerateTokenFromRefreshClaims(int userId, string email, int negocioId, string rol)
         {
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"] ?? "RoKeySuperSecretKey2026!@#$%^&*()")
-            );
-            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
             // Determinar tiempo de expiración según el rol
             var expirationHours = rol switch
             {
@@ -160,7 +150,7 @@ namespace API.Services.Auth
                 audience: _configuration["Jwt:Audience"] ?? "RoKeyApp",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(expirationHours),
-                signingCredentials: credentials
+                signingCredentials: _credentials
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);

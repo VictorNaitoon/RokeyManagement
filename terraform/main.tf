@@ -191,16 +191,16 @@ resource "google_cloud_run_v2_service" "backend" {
       # Ver https://cloud.google.com/sql/docs/postgres/connect-run
       env {
         name  = "ConnectionStrings__WebApiDatabase"
-        value = "Host=${google_sql_database_instance.main.public_ip_address};Port=5432;Database=${var.db_name};Username=${var.db_user};Password=${coalesce(var.db_password, "changeme")}"
+        value = "Host=${google_sql_database_instance.main.public_ip_address};Port=5432;Database=${var.db_name};Username=${var.db_user};Password=${var.db_password}"
       }
       env {
         name  = "ConnectionStrings__DefaultConnection"
-        value = "Host=${google_sql_database_instance.main.public_ip_address};Port=5432;Database=${var.db_name};Username=${var.db_user};Password=${coalesce(var.db_password, "changeme")}"
+        value = "Host=${google_sql_database_instance.main.public_ip_address};Port=5432;Database=${var.db_name};Username=${var.db_user};Password=${var.db_password}"
       }
 
       env {
         name  = "JWT__Key"
-        value = coalesce(var.jwt_key, "RoKeySuperSecretKey2026!@#$$%^&*()_changeme")
+        value = var.jwt_key
         # Alternativa con Secret Manager (descomentar si se crean los secrets arriba):
         # value_source {
         #   secret_key_ref {

@@ -112,7 +112,7 @@ public class JwtServiceTests
     public JwtServiceTests()
     {
         var inMemorySettings = new Dictionary<string, string?> {
-            {"Jwt:Key", "RoKeySuperSecretKey2026!@#$%^&*()"},
+            {"Jwt:Key", "test-only-signing-key-0123456789abcdef"},
             {"Jwt:Issuer", "RoKeyAPI"},
             {"Jwt:Audience", "RoKeyApp"}
         };
@@ -228,6 +228,19 @@ public class JwtServiceTests
         Assert.Contains(jwtToken.Claims, c => c.Type == "negocioId");
         Assert.Contains(jwtToken.Claims, c => c.Type == "rol");
         Assert.Contains(jwtToken.Claims, c => c.Type == "jti");
+    }
+
+    [Fact]
+    public void Constructor_WithoutJwtKey_ShouldThrow()
+    {
+        // Arrange
+        var configuration = new ConfigurationBuilder().Build();
+
+        // Act & Assert
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new JwtService(configuration)
+        );
+        Assert.Contains("Jwt:Key", exception.Message);
     }
 }
 
