@@ -53,7 +53,7 @@ services:
       # Se provee también DefaultConnection como alias por compatibilidad con el enunciado
       ConnectionStrings__WebApiDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-rokey};Username=${POSTGRES_USER:-rokey};Password=${POSTGRES_PASSWORD:-rokey}
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-rokey};Username=${POSTGRES_USER:-rokey};Password=${POSTGRES_PASSWORD:-rokey}
-      JWT__Key: ${JWT_KEY:-RoKeySuperSecretKey2026!@#$$%^&*()}
+      JWT__Key: ${JWT_KEY:?set JWT_KEY in Management/.env}
       JWT__Issuer: ${JWT_ISSUER:-RoKeyAPI}
       JWT__Audience: ${JWT_AUDIENCE:-RoKeyApp}
       JWT__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-480}

@@ -82,14 +82,24 @@ builder.Services.AddSwaggerGen(c =>
 /// <summary>
 /// Inyección de dependencias para el contexto de la base de datos, utilizando PostgreSQL como proveedor.
 /// </summary>
+var connectionString = builder.Configuration.GetConnectionString("WebApiDatabase");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException("ConnectionStrings:WebApiDatabase is not configured.");
+}
+
 builder.Services.AddDbContext<AppDbContext>(
-    options => options.UseNpgsql(builder.Configuration.GetConnectionString("WebApiDatabase"))
+    options => options.UseNpgsql(connectionString)
 );
 
 builder.Services.AddScoped<SeedService>();
 
 // --- JWT Authentication ---
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "RoKeySuperSecretKey2026!@#$%^&*()";
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey))
+{
+    throw new InvalidOperationException("Jwt:Key is not configured.");
+}
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "RoKeyAPI";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "RoKeyApp";
 

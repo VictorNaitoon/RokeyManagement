@@ -41,7 +41,6 @@ variable "db_password" {
   description = "Password de la base de datos (usar Secret Manager en prod)"
   type        = string
   sensitive   = true
-  default     = null
 }
 
 variable "db_tier" {
@@ -57,7 +56,6 @@ variable "jwt_key" {
   description = "JWT signing key (min 32 chars, generar con openssl rand -base64 48)"
   type        = string
   sensitive   = true
-  default     = null
 }
 
 variable "jwt_issuer" {
