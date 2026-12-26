@@ -51,6 +51,10 @@ gcloud run services update-traffic rokey-backend --to-revisions=PREV=100 --regio
 git revert <sha> && git push origin main   # + re-deploy (CI) o terraform apply
 ```
 
+## Backups
+Workflow diario `.github/workflows/db-backup.yml`: copia cifrada del schema `public` fuera de Supabase (artifact de GitHub Actions, 30 días) + restore drill automático en Postgres 19.
+Setup de secrets, cómo funciona y restauración manual: [`docs/BACKUPS.md`](BACKUPS.md).
+
 ## Troubleshooting
 - `UseHttpsRedirection` tras proxy: en prod Cloud Run envía `X-Forwarded-Proto`; si falla, condicionar `UseHttpsRedirection` a `!IsDevelopment`.
 - DB no arranca: `docker compose logs postgres`; healthcheck `pg_isready -U $POSTGRES_USER -d $POSTGRES_DB` (interval 10s).
