@@ -430,13 +430,13 @@ namespace API.Controllers.SuperAdmin
                 if (suscripcionExistente != null)
                 {
                     // Actualizar suscripción existente
-                    suscripcion = await _suscripcionService.UpdateSuscripcionAsync(id, request);
+                    suscripcion = await _suscripcionService.UpdateSuscripcionAsync(id, request, permitirActivacion: true);
                     return Ok(suscripcion);
                 }
                 else
                 {
                     // Crear nueva suscripción
-                    suscripcion = await _suscripcionService.CreateSuscripcionAsync(id, request);
+                    suscripcion = await _suscripcionService.CreateSuscripcionAsync(id, request, permitirActivacion: true);
                     return CreatedAtAction(nameof(GetTenantSuscripcion), new { id }, suscripcion);
                 }
             }

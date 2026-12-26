@@ -3,7 +3,6 @@ using API.Models;
 using API.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using SuscripcionModel = API.Models.Suscripcion;
-using PagoSuscripcionModel = API.Models.PagoSuscripcion;
 
 namespace API.Services.Tenant
 {
@@ -29,11 +28,6 @@ namespace API.Services.Tenant
             int idPlan,
             string tipoFacturacion,
             bool esTrial = false);
-
-        Task<(PagoSuscripcionModel? pago, string? error)> ProcessPaymentAsync(
-            int idSuscripcion,
-            string metodoPago,
-            string? paymentToken);
     }
 
     public class TenantService : ITenantService
@@ -186,72 +180,6 @@ namespace API.Services.Tenant
             await _context.SaveChangesAsync();
 
             return (suscripcion, null);
-        }
-
-        public async Task<(PagoSuscripcionModel? pago, string? error)> ProcessPaymentAsync(
-            int idSuscripcion,
-            string metodoPago,
-            string? paymentToken)
-        {
-            var suscripcion = await _context.Suscripciones
-                .Include(s => s.Negocio)
-                .FirstOrDefaultAsync(s => s.Id == idSuscripcion);
-
-            if (suscripcion == null)
-            {
-                return (null, "Suscripción no encontrada");
-            }
-
-            var plan = await _context.Planes.FindAsync(suscripcion.IdPlan);
-            if (plan == null)
-            {
-                return (null, "Plan no encontrado");
-            }
-
-            // Calcular monto
-            var monto = suscripcion.TipoFacturacion == Enums.TipoFacturacion.Anual
-                ? plan.PrecioAnual
-                : plan.PrecioMensual;
-
-            // Mock de procesamiento de pago (en producción, llamar a Mercado Pago API)
-            var esExitoso = true;
-
-            if (!Enum.TryParse<Enums.MetodoPagoSuscripcion>(metodoPago, true, out var metodoEnum))
-            {
-                metodoEnum = Enums.MetodoPagoSuscripcion.MercadoPago;
-            }
-
-            var pago = new PagoSuscripcion
-            {
-                IdSuscripcion = idSuscripcion,
-                Monto = monto,
-                FechaPago = DateTime.UtcNow,
-                Metodo = metodoEnum,
-                TransactionId = esExitoso ? Guid.NewGuid().ToString() : null,
-                Estado = esExitoso ? Enums.EstadoPago.Exitoso : Enums.EstadoPago.Fallido,
-                Detalles = esExitoso ? "Pago procesado correctamente" : "Error en el procesamiento del pago"
-            };
-
-            _context.PagosSuscripcion.Add(pago);
-
-            // Actualizar estado de suscripción
-            if (esExitoso)
-            {
-                suscripcion.Estado = Enums.EstadoSuscripcion.Activa;
-            }
-            else
-            {
-                suscripcion.Estado = Enums.EstadoSuscripcion.PendientePago;
-            }
-
-            await _context.SaveChangesAsync();
-
-            if (!esExitoso)
-            {
-                return (pago, "Error al procesar el pago. Por favor, verifique los datos e intente nuevamente.");
-            }
-
-            return (pago, null);
         }
     }
 }

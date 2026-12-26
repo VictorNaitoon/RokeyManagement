@@ -42,7 +42,7 @@ namespace API.Services.Suscripcion
             return MapToResponse(suscripcion);
         }
 
-        public async Task<SuscripcionResponse> CreateSuscripcionAsync(int idNegocio, SuscripcionRequest request, CancellationToken ct = default)
+        public async Task<SuscripcionResponse> CreateSuscripcionAsync(int idNegocio, SuscripcionRequest request, bool permitirActivacion = false, CancellationToken ct = default)
         {
             // Validar que el plan existe y está activo
             var plan = await _context.Planes
@@ -80,7 +80,7 @@ namespace API.Services.Suscripcion
                 FechaInicio = fechaInicio,
                 FechaFin = fechaFin,
                 FechaProximoPago = fechaProximoPago,
-                Estado = EstadoSuscripcion.Activa,
+                Estado = permitirActivacion ? EstadoSuscripcion.Activa : EstadoSuscripcion.PendientePago,
                 TipoFacturacion = request.TipoFacturacion
             };
 
@@ -96,7 +96,7 @@ namespace API.Services.Suscripcion
             return MapToResponse(suscripcion);
         }
 
-        public async Task<SuscripcionResponse> UpdateSuscripcionAsync(int idNegocio, SuscripcionRequest request, CancellationToken ct = default)
+        public async Task<SuscripcionResponse> UpdateSuscripcionAsync(int idNegocio, SuscripcionRequest request, bool permitirActivacion = false, CancellationToken ct = default)
         {
             var suscripcion = await _context.Suscripciones
                 .Where(s => s.Id_negocio == idNegocio)
@@ -122,6 +122,13 @@ namespace API.Services.Suscripcion
             if (!estadosPermitidos.Contains(suscripcion.Estado))
             {
                 throw new InvalidOperationException($"No se puede actualizar una suscripción en estado {suscripcion.Estado}");
+            }
+
+            // Los clientes solo pueden cambiar plan/ciclo de una suscripción ya activa.
+            // Activar o reactivar requiere pago confirmado (ruta exclusiva de SuperAdmin).
+            if (!permitirActivacion && suscripcion.Estado != EstadoSuscripcion.Activa)
+            {
+                throw new InvalidOperationException($"La suscripción en estado {suscripcion.Estado} requiere confirmación de pago para activarse");
             }
 
             // Validar que el nuevo plan existe y está activo
@@ -169,20 +176,23 @@ namespace API.Services.Suscripcion
             suscripcion.IdPlan = request.IdPlan;
             suscripcion.TipoFacturacion = request.TipoFacturacion;
 
-            // Si estaba pendiente de pago, activarla al actualizarla
-            if (suscripcion.Estado == EstadoSuscripcion.PendientePago)
+            // Solo SuperAdmin (permitirActivacion) puede pasar PendientePago a Activa
+            if (permitirActivacion && suscripcion.Estado == EstadoSuscripcion.PendientePago)
             {
                 suscripcion.Estado = EstadoSuscripcion.Activa;
             }
 
-            // Sincronizar Negocio.Estado -> Activo si estaba Inactivo/Suspendido
-            var negocio = await _context.Negocios.FirstOrDefaultAsync(n => n.Id == idNegocio, ct);
-            if (negocio != null && negocio.Estado != EstadoNegocio.Activo)
+            // Sincronizar Negocio.Estado -> Activo solo en flujo de activación de SuperAdmin
+            if (permitirActivacion)
             {
-                _logger.LogInformation(
-                    "Reactivando negocio {NegocioId} de {EstadoPrevio} a Activo por reactivación de suscripción",
-                    idNegocio, negocio.Estado);
-                negocio.Estado = EstadoNegocio.Activo;
+                var negocio = await _context.Negocios.FirstOrDefaultAsync(n => n.Id == idNegocio, ct);
+                if (negocio != null && negocio.Estado != EstadoNegocio.Activo)
+                {
+                    _logger.LogInformation(
+                        "Reactivando negocio {NegocioId} de {EstadoPrevio} a Activo por reactivación de suscripción",
+                        idNegocio, negocio.Estado);
+                    negocio.Estado = EstadoNegocio.Activo;
+                }
             }
 
             // Crear PagoSuscripcion de reactivación (opcional, audit)

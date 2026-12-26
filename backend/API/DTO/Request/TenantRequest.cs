@@ -53,25 +53,4 @@ namespace API.DTO.Request
         public string? Telefono { get; set; }
         public string TipoNegocio { get; set; } = "Ferreteria";
     }
-
-    /// <summary>
-    /// Request para procesar pago de suscripción
-    /// </summary>
-    public class ProcessPaymentRequest
-    {
-        public int IdSuscripcion { get; set; }
-        public string MetodoPago { get; set; } = "MercadoPago";
-        public string? PaymentToken { get; set; } // Token de Mercado Pago
-    }
-
-    /// <summary>
-    /// Response de pago procesado
-    /// </summary>
-    public class PaymentResponse
-    {
-        public bool Success { get; set; }
-        public string? TransactionId { get; set; }
-        public string? ErrorMessage { get; set; }
-        public string? Message { get; set; }
-    }
 }

@@ -51,13 +51,14 @@ namespace API.Middleware
                     return;
                 }
 
-                // 2b. Bypass para endpoints de reactivación/consulta de suscripción del propio negocio
-                // Permite a un Dueño con suscripción Vencida llamar a PUT /api/v1/suscripcion para reactivar
-                // incluso si está fuera del período de gracia de 7 días y CanNegocioOperarAsync retornaría false.
+                // 2b. Bypass solo para consultas GET de suscripción del propio negocio
+                // Permite a un Dueño con suscripción Vencida consultar GET /api/v1/suscripcion
+                // aunque esté fuera del período de gracia, pero nunca habilita mutaciones (POST/PUT).
                 var path = context.Request.Path.Value ?? string.Empty;
-                if (path.StartsWith("/api/v1/suscripcion", StringComparison.OrdinalIgnoreCase))
+                if (HttpMethods.IsGet(context.Request.Method)
+                    && path.StartsWith("/api/v1/suscripcion", StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.LogDebug("Bypass subscription check for suscripcion endpoint: {Path}", path);
+                    _logger.LogDebug("Bypass subscription check for GET suscripcion endpoint: {Path}", path);
                     await _next(context);
                     return;
                 }
