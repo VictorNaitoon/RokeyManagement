@@ -1,9 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using API.Data;
 using API.DTO.Request;
 using API.DTO.Response;
 using API.DTO.Response.Tenant;
 using API.Models;
+using API.Options;
+using API.RateLimiting;
 using API.Services.Auth;
 using API.Services.Tenant;
 using Microsoft.EntityFrameworkCore;
@@ -17,15 +21,18 @@ namespace API.Controllers.Tenant
         private readonly ITenantService _tenantService;
         private readonly IJwtService _jwtService;
         private readonly AppDbContext _context;
+        private readonly PublicSignupOptions _publicSignupOptions;
 
         public TenantController(
             ITenantService tenantService, 
             IJwtService jwtService,
-            AppDbContext context)
+            AppDbContext context,
+            IOptions<PublicSignupOptions> publicSignupOptions)
         {
             _tenantService = tenantService;
             _jwtService = jwtService;
             _context = context;
+            _publicSignupOptions = publicSignupOptions.Value;
         }
 
         /// <summary>
@@ -53,10 +60,18 @@ namespace API.Controllers.Tenant
         /// Registrar un nuevo tenant (negocio) con suscripción
         /// </summary>
         [HttpPost("register")]
+        [EnableRateLimiting(PublicSignupRateLimiter.PolicyName)]
         [ProducesResponseType(typeof(RegisterTenantResponse), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
         public async Task<IActionResult> RegisterTenant([FromBody] RegisterTenantRequest request)
         {
+            if (!_publicSignupOptions.Enabled)
+            {
+                return NotFound(new ErrorResponse { Error = "El registro público está deshabilitado." });
+            }
+
             var result = await _tenantService.CreateTenantAsync(
                 request.Email,
                 request.Password,
@@ -104,10 +119,18 @@ namespace API.Controllers.Tenant
         /// Iniciar período de trial (14 días gratis) - Plan Básico
         /// </summary>
         [HttpPost("trial")]
+        [EnableRateLimiting(PublicSignupRateLimiter.PolicyName)]
         [ProducesResponseType(typeof(RegisterTenantResponse), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
         public async Task<IActionResult> StartTrial([FromBody] StartTrialRequest request)
         {
+            if (!_publicSignupOptions.Enabled)
+            {
+                return NotFound(new ErrorResponse { Error = "El registro público está deshabilitado." });
+            }
+
             // Trial usa el plan Básico (id = 1)
             var result = await _tenantService.CreateTenantAsync(
                 request.Email,
@@ -132,8 +155,11 @@ namespace API.Controllers.Tenant
                 return BadRequest(new ErrorResponse { Error = "Error al crear el negocio" });
             }
 
-            // Actualizar suscripción a activa (trial)
+            // Activar suscripción como trial real de 14 días desde la fecha de inicio
+            var fechaFinTrial = result.suscripcion.FechaInicio.AddDays(14);
             result.suscripcion.Estado = Models.Enums.EstadoSuscripcion.Activa;
+            result.suscripcion.FechaFin = fechaFinTrial;
+            result.suscripcion.FechaProximoPago = fechaFinTrial;
             await _context.SaveChangesAsync();
 
             // Generar token
@@ -149,36 +175,6 @@ namespace API.Controllers.Tenant
                 Plan = "Básico",
                 Token = token,
                 Message = "Trial de 14 días iniciado. Explora todas las funcionalidades."
-            });
-        }
-
-        /// <summary>
-        /// Procesar pago de suscripción
-        /// </summary>
-        [HttpPost("payment")]
-        [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> ProcessPayment([FromBody] ProcessPaymentRequest request)
-        {
-            var (pago, error) = await _tenantService.ProcessPaymentAsync(
-                request.IdSuscripcion,
-                request.MetodoPago,
-                request.PaymentToken);
-
-            if (error != null)
-            {
-                return BadRequest(new PaymentResponse
-                {
-                    Success = false,
-                    ErrorMessage = error
-                });
-            }
-
-            return Ok(new PaymentResponse
-            {
-                Success = true,
-                TransactionId = pago?.TransactionId,
-                Message = "Pago procesado correctamente"
             });
         }
     }

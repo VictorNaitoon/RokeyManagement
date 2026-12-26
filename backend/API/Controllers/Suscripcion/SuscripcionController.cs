@@ -57,9 +57,11 @@ namespace API.Controllers.Suscripcion
         /// Crea una nueva suscripción para el negocio (onboarding)
         /// </summary>
         [HttpPost]
+        [Authorize(Roles = "Dueño")]
         [ProducesResponseType(typeof(SuscripcionResponse), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> CreateSuscripcion([FromBody] SuscripcionRequest request)
         {
             if (_currentUser.IsSuperAdmin)
@@ -82,9 +84,11 @@ namespace API.Controllers.Suscripcion
         /// Actualiza la suscripción (upgrade/downgrade de plan)
         /// </summary>
         [HttpPut]
+        [Authorize(Roles = "Dueño")]
         [ProducesResponseType(typeof(SuscripcionResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> UpdateSuscripcion([FromBody] SuscripcionRequest request)
         {
             if (_currentUser.IsSuperAdmin)
@@ -107,9 +111,11 @@ namespace API.Controllers.Suscripcion
         /// Cancela la suscripción del negocio
         /// </summary>
         [HttpPost("cancel")]
+        [Authorize(Roles = "Dueño")]
         [ProducesResponseType(typeof(SuscripcionResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> CancelSuscripcion([FromBody] CancelarSuscripcionRequest request)
         {
             if (_currentUser.IsSuperAdmin)

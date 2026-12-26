@@ -24,6 +24,8 @@ using API.Services.Informes;
 using API.Services.CarritoInterno;
 using API.Services.Suscripcion;
 using API.Middleware;
+using API.Options;
+using API.RateLimiting;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -123,6 +125,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// Registro público: feature flag + rate limiting por IP
+builder.Services.Configure<PublicSignupOptions>(options =>
+{
+    var signupOptions = PublicSignupOptions.FromConfiguration(builder.Configuration);
+    options.Enabled = signupOptions.Enabled;
+    options.PermitLimit = signupOptions.PermitLimit;
+    options.WindowSeconds = signupOptions.WindowSeconds;
+});
+builder.Services.AddPublicSignupRateLimiter(builder.Configuration);
+
 // Data Protection para cookies del carrito público
 builder.Services.AddDataProtection();
 
@@ -221,13 +233,16 @@ builder.Services.AddFluentValidation(fv => fv.RegisterValidatorsFromAssemblyCont
 var app = builder.Build();
 
 // Configure ForwardedHeaders for reverse proxy (Render handles TLS)
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    // Clear known proxies/networks to trust the reverse proxy (Render)
-    KnownNetworks = { },
-    KnownProxies = { }
-});
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+// Clear the loopback-only defaults so the Render reverse proxy is trusted.
+// Otherwise X-Forwarded-For is ignored and every client shares one RemoteIpAddress
+// (and therefore one public-signup rate-limit partition).
+forwardedHeadersOptions.KnownNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
 
 // Configure the HTTP request pipeline.
 // ...
@@ -260,6 +275,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseSubscriptionBlocking();
 app.UseAuthorization();
 

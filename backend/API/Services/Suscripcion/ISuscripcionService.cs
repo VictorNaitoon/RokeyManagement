@@ -17,12 +17,18 @@ namespace API.Services.Suscripcion
         /// <summary>
         /// Crea una nueva suscripción para un negocio
         /// </summary>
-        Task<SuscripcionResponse> CreateSuscripcionAsync(int idNegocio, SuscripcionRequest request, CancellationToken ct = default);
+        /// <param name="permitirActivacion">
+        /// Solo true desde el panel de SuperAdmin. Con false (clientes) la suscripción queda PendientePago.
+        /// </param>
+        Task<SuscripcionResponse> CreateSuscripcionAsync(int idNegocio, SuscripcionRequest request, bool permitirActivacion = false, CancellationToken ct = default);
 
         /// <summary>
         /// Actualiza la suscripción (upgrade/downgrade de plan)
         /// </summary>
-        Task<SuscripcionResponse> UpdateSuscripcionAsync(int idNegocio, SuscripcionRequest request, CancellationToken ct = default);
+        /// <param name="permitirActivacion">
+        /// Solo true desde el panel de SuperAdmin. Con false (clientes), solo se permite modificar una suscripción Activa.
+        /// </param>
+        Task<SuscripcionResponse> UpdateSuscripcionAsync(int idNegocio, SuscripcionRequest request, bool permitirActivacion = false, CancellationToken ct = default);
 
         /// <summary>
         /// Cancela la suscripción de un negocio
