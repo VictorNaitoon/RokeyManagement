@@ -8,8 +8,8 @@
 # Pipeline: pg_dump (public schema) -> AES-256-CBC encrypt -> upload artifact (30 days)
 #           -> download artifact -> decrypt -> pg_restore into ephemeral postgres:19
 #           -> assert tables/migrations were restored.
-#   The restore image tracks the same major as the latest PostgreSQL client installed
-#   below (pg_restore must be at least as new as the pg_dump that wrote the archive).
+#   pg_dump, pg_restore, psql, and the restore server all run from the same
+#   postgres:19 image, so client and server majors always match.
 # Docs: docs/BACKUPS.md
 # =============================================================================
 
@@ -33,6 +33,8 @@ jobs:
     name: Backup + restore drill
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PG_IMAGE: postgres:19
     services:
       postgres:
         image: postgres:19
@@ -65,18 +67,6 @@ jobs:
           fi
           exit "$missing"
 
-      - name: Install latest PostgreSQL client
-        run: |
-          set -euo pipefail
-          sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          sudo apt-get update
-          pkg="$(apt-cache search --names-only '^postgresql-client-[0-9]+$' | awk '{print $1}' | sort -V | tail -n1)"
-          test -n "$pkg"
-          sudo apt-get install -y "$pkg"
-          pg_dump --version
-
       - name: Compute backup date
         id: meta
         run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
@@ -88,14 +78,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
-          pg_dump "$SUPABASE_DB_URL" \
-            --schema=public \
-            --format=custom \
-            --compress=9 \
-            --no-owner \
-            --no-privileges \
-            --lock-wait-timeout=60000 \
-            --file="backup/rokey-db-$STAMP.dump"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e SUPABASE_DB_URL \
+            -e STAMP \
+            -v "$PWD/backup:/backup" \
+            -w /backup \
+            "$PG_IMAGE" \
+            sh -eu -c 'pg_dump "$SUPABASE_DB_URL" \
+              --schema=public \
+              --format=custom \
+              --compress=9 \
+              --no-owner \
+              --no-privileges \
+              --lock-wait-timeout=60000 \
+              --file="rokey-db-$STAMP.dump"'
           ls -lh "backup/rokey-db-$STAMP.dump"
 
       - name: Encrypt backup (AES-256-CBC, PBKDF2)
@@ -139,22 +137,32 @@ jobs:
             -pass env:BACKUP_PASSPHRASE \
             -in "$enc" \
             -out restore.dump
-          pg_restore \
-            --clean --if-exists --exit-on-error \
-            --no-owner --no-privileges \
-            --dbname "postgresql://restore:restore@localhost:5432/rokey_restore" \
-            restore.dump
+          docker run --rm \
+            --network host \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/work" \
+            -w /work \
+            "$PG_IMAGE" \
+            pg_restore \
+              --clean --if-exists --exit-on-error \
+              --no-owner --no-privileges \
+              --dbname "postgresql://restore:restore@localhost:5432/rokey_restore" \
+              restore.dump
 
       - name: Verify restored database
         run: |
           set -euo pipefail
           DB_URL="postgresql://restore:restore@localhost:5432/rokey_restore"
-          tables="$(psql "$DB_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
+          psql_run() {
+            docker run --rm --network host "$PG_IMAGE" psql "$DB_URL" -Atc "$1"
+          }
+          tables="$(psql_run "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
           echo "public base tables restored: $tables"
           test "$tables" -ge 20
-          migrations="$(psql "$DB_URL" -Atc 'SELECT count(*) FROM public."__EFMigrationsHistory"')"
+          migrations="$(psql_run 'SELECT count(*) FROM public."__EFMigrationsHistory"')"
           echo "applied migrations restored: $migrations"
           test "$migrations" -ge 1
-          missing="$(psql "$DB_URL" -Atc "SELECT count(*) FROM (VALUES ('negocio'),('usuario'),('producto'),('venta'),('compra'),('caja'),('suscripcion'),('movimiento_stock')) AS v(t) WHERE to_regclass('public.' || v.t) IS NULL")"
+          missing="$(psql_run "SELECT count(*) FROM (VALUES ('negocio'),('usuario'),('producto'),('venta'),('compra'),('caja'),('suscripcion'),('movimiento_stock')) AS v(t) WHERE to_regclass('public.' || v.t) IS NULL")"
           test "$missing" -eq 0
           echo "restore drill OK"

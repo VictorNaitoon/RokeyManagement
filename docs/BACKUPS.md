@@ -14,6 +14,8 @@ El workflow `.github/workflows/db-backup.yml` (GitHub Actions) corre **todos los
 4. En la misma corrida **descarga el artifact, lo descifra y lo restaura** en un Postgres 19
    efímero; verifica que existan las tablas principales y `"__EFMigrationsHistory"`. Si la
    restauración falla, el workflow queda en rojo (restore drill automático en cada copia).
+   El dump, el restore y las verificaciones se ejecutan con la misma imagen oficial `postgres:19`
+   (cliente y servidor coinciden de versión mayor), sin instalar clientes en el runner.
 
 > Supabase **Free no incluye backups automáticos**: solo los planes Pro/Team/Enterprise tienen
 > backups diarios (7/14/30 días). La documentación de Supabase recomienda a los proyectos Free
@@ -97,7 +99,7 @@ rm -f rokey-db.dump
 1. Crear un proyecto Supabase nuevo (o una base vacía) y copiar su URI **Session pooler**.
 2. Descargar y descifrar el dump como en A.
 3. Restaurarlo con `pg_restore` de una versión igual o más nueva que el `pg_dump` que generó el
-   backup (el workflow instala la última disponible en PGDG; hoy es 19):
+   backup (el workflow usa `postgres:19` para dump, restore y verificación):
 
    ```bash
    docker run --rm -v "$PWD:/work" -w /work postgres:19 \
