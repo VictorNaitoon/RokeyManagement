@@ -23,6 +23,23 @@ function formatAuditDate(iso: string): string {
   return `${date} ${time}`;
 }
 
+const METODO_PAGO_LABELS: Record<string, string> = {
+  Efectivo: 'Efectivo',
+  TarjetaCredito: 'Tarjeta de Crédito',
+  TarjetaDebito: 'Tarjeta de Débito',
+  TransferenciaBancaria: 'Transferencia',
+  Transferencia: 'Transferencia',
+  MercadoPago: 'Mercado Pago',
+};
+
+function formatArs(value: number): string {
+  return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+}
+
+function metodoPagoLabel(metodo: string): string {
+  return METODO_PAGO_LABELS[metodo] ?? metodo;
+}
+
 export function CajaPage() {
   const { user, isAuthenticated } = authStore();
 
@@ -241,6 +258,42 @@ export function CajaPage() {
                   Monto esperado: <span className="font-semibold text-foreground">{gananciaLoading ? '…' : (montoEsperadoFmt ?? '—')}</span>
                   {' '}(ganancia del día: lo que se retira; el resto queda para reponer materiales).
                 </p>
+              </div>
+              <div className="mt-3 rounded-md border p-3 text-sm" data-testid="cierre-detalle">
+                <p className="font-medium text-foreground mb-2">Detalle de la caja</p>
+                <dl className="space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Total vendido</dt>
+                    <dd className="font-semibold text-foreground" data-testid="cierre-total-vendido">
+                      {gananciaLoading ? '…' : gananciaCaja ? formatArs(gananciaCaja.totalVendido) : '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Costo de lo vendido</dt>
+                    <dd className="font-semibold text-foreground" data-testid="cierre-costo-vendido">
+                      {gananciaLoading ? '…' : gananciaCaja ? formatArs(gananciaCaja.costoVendido) : '—'}
+                    </dd>
+                  </div>
+                  <div className="pt-1">
+                    <dt className="text-muted-foreground">Cobrado por medio de pago</dt>
+                    <dd className="mt-1" data-testid="cierre-pagos-metodo">
+                      {gananciaLoading ? (
+                        <span className="text-muted-foreground">…</span>
+                      ) : gananciaCaja && gananciaCaja.pagosPorMetodo.length > 0 ? (
+                        <ul className="space-y-1">
+                          {gananciaCaja.pagosPorMetodo.map((pago) => (
+                            <li key={pago.metodoPago} className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">{metodoPagoLabel(pago.metodoPago)}</span>
+                              <span className="font-semibold text-foreground">{formatArs(pago.monto)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
               </div>
               <div className="mt-4 space-y-3">
                 <div>

@@ -324,15 +324,26 @@ export function useMovimientoMutation() {
 // Ganancia del día (margen real por producto)
 // ============================================
 
+export interface PagoPorMetodo {
+  metodoPago: string;
+  monto: number;
+}
+
 export interface GananciaCaja {
   ganancia: number;
   ventasCantidad: number;
+  totalVendido: number;
+  costoVendido: number;
+  pagosPorMetodo: PagoPorMetodo[];
 }
 
 /**
- * Ganancia real de la caja, calculada en el servidor:
- * por cada línea vendida, (precioUnitario − precioCompra) × cantidad.
- * El backend devuelve solo el agregado (sin costos por producto), por eso
+ * Resumen de la caja calculado en el servidor:
+ * - ganancia: por cada línea vendida, (precioUnitario − precioCompra) × cantidad (sin cambios).
+ * - totalVendido: suma de TotalVenta de las ventas activas de la caja.
+ * - costoVendido: suma de precioCompra × cantidad de esas ventas.
+ * - pagosPorMetodo: lo cobrado por cada medio de pago.
+ * El backend devuelve solo agregados (sin costos por producto), por eso
  * está disponible para Dueño, Gerente y Empleado. Las ventas anuladas no cuentan.
  */
 export function useGananciaCaja(cajaId: number) {
@@ -341,9 +352,19 @@ export function useGananciaCaja(cajaId: number) {
     queryFn: async (): Promise<GananciaCaja> => {
       const response = await api.get(`/api/v1/Caja/${cajaId}/ganancia`);
       const data = response.data as any;
+      const rawPagos = data?.pagosPorMetodo ?? data?.PagosPorMetodo;
+      const pagosPorMetodo: PagoPorMetodo[] = Array.isArray(rawPagos)
+        ? rawPagos.map((p: any) => ({
+            metodoPago: String(p?.metodoPago ?? p?.MetodoPago ?? ''),
+            monto: Number(p?.monto ?? p?.Monto ?? 0),
+          }))
+        : [];
       return {
         ganancia: Number(data?.ganancia ?? data?.Ganancia ?? 0),
         ventasCantidad: Number(data?.ventasCantidad ?? data?.VentasCantidad ?? 0),
+        totalVendido: Number(data?.totalVendido ?? data?.TotalVendido ?? 0),
+        costoVendido: Number(data?.costoVendido ?? data?.CostoVendido ?? 0),
+        pagosPorMetodo,
       };
     },
     enabled: !!cajaId && cajaId > 0,
