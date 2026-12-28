@@ -10,32 +10,53 @@ namespace API.Services.Informes
 {
     public class InformesService : IInformesService
     {
+        private static readonly TimeSpan ArgentinaUtcOffset = TimeSpan.FromHours(-3);
+
         private readonly AppDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly TimeProvider _timeProvider;
 
-        public InformesService(AppDbContext context, ICurrentUserService currentUser)
+        public InformesService(AppDbContext context, ICurrentUserService currentUser, TimeProvider? timeProvider = null)
         {
             _context = context;
             _currentUser = currentUser;
+            _timeProvider = timeProvider ?? TimeProvider.System;
+        }
+
+        private static DateTime ArgentinaLocalDateToUtcStart(DateTime date)
+        {
+            var localMidnight = new DateTime(date.Year, date.Month, date.Day, 0, 0, 0, DateTimeKind.Unspecified);
+            return DateTime.SpecifyKind(localMidnight - ArgentinaUtcOffset, DateTimeKind.Utc);
+        }
+
+        private static DateTime ArgentinaLocalDateToUtcEnd(DateTime date)
+        {
+            return ArgentinaLocalDateToUtcStart(date.AddDays(1)).AddTicks(-1);
+        }
+
+        private static DateTime UtcToArgentinaLocal(DateTime utc)
+        {
+            return DateTime.SpecifyKind(utc + ArgentinaUtcOffset, DateTimeKind.Unspecified);
         }
 
         /// <summary>
-        /// Resolves date range from query params and presets
+        /// Resolves date range from query params and presets using Argentina calendar days (UTC-3).
+        /// Returned boundaries are UTC instants used to filter stored timestamps.
         /// Presets: "hoy", "semana", "mes" (default "mes")
         /// </summary>
         private (DateTime Desde, DateTime Hasta) ResolveDateRange(DateTime? fechaDesde, DateTime? fechaHasta, string? preset)
         {
-            var ahora = DateTime.UtcNow;
+            var ahora = _timeProvider.GetUtcNow().UtcDateTime;
             DateTime desde;
             DateTime hasta;
 
-            // If explicit dates provided, use them (normalize to UTC 00:00 / 23:59:59.999)
+            // Explicit dates represent Argentina calendar days; convert them to UTC boundaries.
             if (fechaDesde.HasValue && fechaHasta.HasValue)
             {
                 var desdeDate = fechaDesde.Value.Date;
                 var hastaDate = fechaHasta.Value.Date;
-                desde = new DateTime(desdeDate.Year, desdeDate.Month, desdeDate.Day, 0, 0, 0, DateTimeKind.Utc);
-                hasta = new DateTime(hastaDate.Year, hastaDate.Month, hastaDate.Day, 23, 59, 59, 999, DateTimeKind.Utc);
+                desde = ArgentinaLocalDateToUtcStart(desdeDate);
+                hasta = ArgentinaLocalDateToUtcEnd(hastaDate);
             }
             else
             {
@@ -50,27 +71,26 @@ namespace API.Services.Informes
 
                 // Use preset or default to "mes"
                 var presetNormalizado = (preset ?? "mes").ToLowerInvariant();
+                var ahoraLocal = UtcToArgentinaLocal(ahora);
 
                 switch (presetNormalizado)
                 {
                     case "hoy":
-                        // Start of today in UTC
-                        var hoyUtc = ahora.Date;
-                        desde = new DateTime(hoyUtc.Year, hoyUtc.Month, hoyUtc.Day, 0, 0, 0, DateTimeKind.Utc);
+                        // Start of today in Argentina, up to the current instant.
+                        desde = ArgentinaLocalDateToUtcStart(ahoraLocal);
                         hasta = ahora;
                         break;
                     case "semana":
-                        // Start of current week (Monday) in UTC
-                        var diff = ((int)ahora.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
-                        var inicioSemanaUtc = ahora.Date.AddDays(-diff);
-                        desde = new DateTime(inicioSemanaUtc.Year, inicioSemanaUtc.Month, inicioSemanaUtc.Day, 0, 0, 0, DateTimeKind.Utc);
+                        // Start of current week (Monday) in Argentina, up to the current instant.
+                        var diff = ((int)ahoraLocal.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
+                        desde = ArgentinaLocalDateToUtcStart(ahoraLocal.AddDays(-diff));
                         hasta = ahora;
                         break;
                     case "mes":
                     default:
-                        // Start of current month in UTC
-                        var inicioMesUtc = new DateTime(ahora.Year, ahora.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-                        desde = inicioMesUtc;
+                        // Start of current month in Argentina, up to the current instant.
+                        var inicioMesLocal = new DateTime(ahoraLocal.Year, ahoraLocal.Month, 1);
+                        desde = ArgentinaLocalDateToUtcStart(inicioMesLocal);
                         hasta = ahora;
                         break;
                 }
@@ -156,12 +176,15 @@ namespace API.Services.Informes
             var costoVendido = await CalcularCostoVendidoAsync(
                 ventasActivas.Select(v => v.Id).ToList(), negocioId, ct);
 
+            var desdeLocal = UtcToArgentinaLocal(desde);
+            var hastaLocal = UtcToArgentinaLocal(hasta);
+
             return new VentasResumenResponse(
                 TotalVentas: totalVentas,
                 CantidadVentas: cantidadVentas,
                 TicketPromedio: ticketPromedio,
                 VentasAnuladas: ventasAnuladas.Count,
-                Periodo: $"{desde:yyyy-MM-dd} al {hasta:yyyy-MM-dd}",
+                Periodo: $"{desdeLocal:yyyy-MM-dd} al {hastaLocal:yyyy-MM-dd}",
                 Ganancia: ganancia,
                 CostoVendido: costoVendido
             );
