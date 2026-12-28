@@ -161,26 +161,21 @@ namespace API.Services.Ventas
                 }
 
                 await _context.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
 
-                // 15. Registrar movimiento de caja automático (Ingreso)
-                try
-                {
-                    await _cajaService.AgregarMovimientoAsync(
-                        new DTO.Request.Caja.AgregarMovimientoCajaRequest
-                        {
-                            Tipo = "Ingreso",
-                            Monto = totalVenta,
-                            Descripcion = $"Venta #{venta.Id}"
-                        },
-                        _currentUser.UserId,
-                        _currentUser.NegocioId,
-                        ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "No se pudo registrar movimiento de caja para la venta {VentaId}", venta.Id);
-                }
+                // 15. Registrar movimiento de caja automático (Ingreso) dentro de la misma transacción.
+                //     Si falla, se revierte la venta completa (venta, detalles, pagos y stock).
+                await _cajaService.AgregarMovimientoAsync(
+                    new DTO.Request.Caja.AgregarMovimientoCajaRequest
+                    {
+                        Tipo = "Ingreso",
+                        Monto = totalVenta,
+                        Descripcion = $"Venta #{venta.Id}"
+                    },
+                    _currentUser.UserId,
+                    _currentUser.NegocioId,
+                    ct);
+
+                await transaction.CommitAsync(ct);
 
                 _logger.LogInformation("Venta {VentaId} creada exitosamente por usuario {UsuarioId}", venta.Id, _currentUser.UserId);
 
@@ -292,9 +287,23 @@ namespace API.Services.Ventas
                 _context.Ventas.Update(venta);
 
                 await _context.SaveChangesAsync(ct);
+
+                // 9. Registrar movimiento de caja automático (Egreso por anulación) dentro de la misma transacción.
+                //    Si falla, se revierte la anulación completa (venta y stock).
+                await _cajaService.AgregarMovimientoAsync(
+                    new DTO.Request.Caja.AgregarMovimientoCajaRequest
+                    {
+                        Tipo = "Egreso",
+                        Monto = venta.TotalVenta,
+                        Descripcion = $"Anulación de Venta #{venta.Id}"
+                    },
+                    _currentUser.UserId,
+                    _currentUser.NegocioId,
+                    ct);
+
                 await transaction.CommitAsync(ct);
 
-                // 9. Registrar auditoría
+                // 10. Registrar auditoría
                 await _auditoriaService.RegistrarAsync(
                     "Venta",
                     venta.Id,
@@ -306,25 +315,6 @@ namespace API.Services.Ventas
                         venta.IdCliente,
                         Estado = "Anulada"
                     }, ct);
-
-                // 10. Registrar movimiento de caja automático (Egreso por anulación)
-                try
-                {
-                    await _cajaService.AgregarMovimientoAsync(
-                        new DTO.Request.Caja.AgregarMovimientoCajaRequest
-                        {
-                            Tipo = "Egreso",
-                            Monto = venta.TotalVenta,
-                            Descripcion = $"Anulación de Venta #{venta.Id}"
-                        },
-                        _currentUser.UserId,
-                        _currentUser.NegocioId,
-                        ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "No se pudo registrar movimiento de caja por anulación de venta {VentaId}", venta.Id);
-                }
 
                 _logger.LogInformation("Venta {VentaId} anulada exitosamente por usuario {UsuarioId}. Motivo: {Motivo}",
                     venta.Id, _currentUser.UserId, request.Motivo ?? "Sin motivo");
