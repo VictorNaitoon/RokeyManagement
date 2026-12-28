@@ -176,7 +176,8 @@ namespace API.Controllers.Caja
         }
 
         /// <summary>
-        /// Calcula la ganancia real de una caja (margen por producto, solo agregado).
+        /// Calcula la ganancia real de una caja (margen por producto) y devuelve el detalle
+        /// agregado del cierre: total vendido, costo de lo vendido y cobrado por medio de pago.
         /// Visible para Dueño, Gerente y Empleado: no expone costos por producto.
         /// </summary>
         [HttpGet("{id}/ganancia")]
