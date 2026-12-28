@@ -140,6 +140,7 @@ builder.Services.AddDataProtection();
 
 // Services
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache(); // Cache en memoria para estado de suscripción
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
