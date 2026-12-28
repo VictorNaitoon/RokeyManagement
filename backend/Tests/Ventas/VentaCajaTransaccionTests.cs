@@ -111,7 +111,7 @@ public class VentaCajaTransaccionTests
             EsServicio = false,
             Activo = true
         });
-        context.Cajas.Add(new Caja
+        context.Cajas.Add(new API.Models.Caja
         {
             Id = 1,
             Id_negocio = NegocioId,
