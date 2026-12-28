@@ -248,20 +248,23 @@ namespace API.Services.Caja
 
             if (ventaIds.Count == 0)
             {
-                return new GananciaCajaResponse { Ganancia = 0, VentasCantidad = 0 };
+                return new GananciaCajaResponse();
             }
 
             // Only active (non-voided) sales of this tenant count
-            var ventasActivasIds = await _context.Ventas
+            var ventasActivas = await _context.Ventas
                 .Where(v => ventaIds.Contains(v.Id) && v.Id_negocio == negocioId && !v.Anulada)
-                .Select(v => v.Id)
+                .Select(v => new { v.Id, v.TotalVenta })
                 .ToListAsync(ct);
 
-            if (ventasActivasIds.Count == 0)
+            if (ventasActivas.Count == 0)
             {
-                return new GananciaCajaResponse { Ganancia = 0, VentasCantidad = 0 };
+                return new GananciaCajaResponse();
             }
 
+            var ventasActivasIds = ventasActivas.Select(v => v.Id).ToList();
+
+            // Ganancia: mismo cálculo de siempre, (PrecioUnitario - PrecioCompra) * Cantidad.
             var ganancia = await (
                 from d in _context.DetallesVenta
                 join p in _context.Productos on d.IdProducto equals p.Id
@@ -270,10 +273,39 @@ namespace API.Services.Caja
                 select (d.PrecioUnitario - p.PrecioCompra) * d.Cantidad
             ).SumAsync(ct);
 
+            // Costo de lo vendido: misma base y filtro que la ganancia.
+            var costoVendido = await (
+                from d in _context.DetallesVenta
+                join p in _context.Productos on d.IdProducto equals p.Id
+                where ventasActivasIds.Contains(d.IdVenta)
+                    && p.Id_negocio == negocioId
+                select p.PrecioCompra * d.Cantidad
+            ).SumAsync(ct);
+
+            // Cobrado por medio de pago: solo pagos de las ventas activas de esta caja.
+            var pagos = await _context.Pagos
+                .Where(p => ventasActivasIds.Contains(p.IdVenta))
+                .Select(p => new { p.MetodoPago, p.Monto })
+                .ToListAsync(ct);
+
+            var pagosPorMetodo = pagos
+                .GroupBy(p => p.MetodoPago)
+                .Select(g => new PagoPorMetodoResponse
+                {
+                    MetodoPago = g.Key.ToString(),
+                    Monto = g.Sum(p => p.Monto)
+                })
+                .OrderByDescending(p => p.Monto)
+                .ThenBy(p => p.MetodoPago)
+                .ToList();
+
             return new GananciaCajaResponse
             {
                 Ganancia = ganancia,
-                VentasCantidad = ventasActivasIds.Count
+                VentasCantidad = ventasActivas.Count,
+                TotalVendido = ventasActivas.Sum(v => v.TotalVenta),
+                CostoVendido = costoVendido,
+                PagosPorMetodo = pagosPorMetodo
             };
         }
 
