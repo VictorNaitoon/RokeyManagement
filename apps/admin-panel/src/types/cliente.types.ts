@@ -58,26 +58,53 @@ export interface VentaCliente {
   total: number;
   estado: string;
   cantidadItems: number;
+  metodosPago: string[];
+  totalPagado: number;
+  saldoPendiente: number;
 }
 
 /**
  * Pago asociado a una venta de cliente
  */
 export interface PagoCliente {
-  id: number;
+  idPago: number;
   idVenta: number;
+  fechaVenta: string;
   metodoPago: string;
   monto: number;
-  fecha: string;
+  numeroComprobante?: string | null;
+  fechaPago?: string | null;
+  idCaja?: number | null;
 }
 
 /**
- * Saldo del cliente
+ * Venta pendiente dentro del saldo del cliente (contrato de GET /clientes/{id}/saldo)
+ */
+export interface VentaResumenCliente {
+  id: number;
+  fechaVenta: string;
+  totalVenta: number;
+  estado: string;
+  cantidadItems: number;
+  metodosPago: string[];
+  totalPagado: number;
+  saldoPendiente: number;
+}
+
+/**
+ * Saldo del cliente (contrato de GET /clientes/{id}/saldo)
  */
 export interface SaldoCliente {
-  clienteId: number;
+  idCliente: number;
+  nombreCliente: string;
+  totalVentasFiado: number;
+  totalPagado: number;
   saldoPendiente: number;
-  totalPurchases: number;
+  limiteCredito: number | null;
+  creditoDisponible: number | null;
+  permiteFiado: boolean;
+  cantidadVentasPendientes: number;
+  ventasPendientes: VentaResumenCliente[];
 }
 
 // ============================================

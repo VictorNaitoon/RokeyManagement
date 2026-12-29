@@ -15,6 +15,7 @@ import type {
   CrearVentaRequest,
   AnularVentaRequest,
   VentaFilters,
+  MetodoPagoVenta,
 } from '@/types';
 import { toast } from 'sonner';
 
@@ -151,12 +152,19 @@ export function useVentaPagos(idVenta: number | null) {
 // ============================================
 
 // Map frontend string to backend number for MetodoPago
+// (1=Efectivo, 2=TarjetaCredito, 3=TarjetaDebito, 4=TransferenciaBancaria, 5=MercadoPago)
 const metodoPagoMap: Record<string, number> = {
   'Efectivo': 1,
   'TarjetaCredito': 2,
   'TarjetaDebito': 3,
   'Transferencia': 4,
+  'MercadoPago': 5,
 };
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  const err = error as { response?: { data?: { message?: string; detail?: string; error?: string } } };
+  return err.response?.data?.message || err.response?.data?.detail || err.response?.data?.error || fallback;
+}
 
 /**
  * Hook for creating a new venta
@@ -191,6 +199,41 @@ export function useCreateVenta() {
     onError: (error: unknown) => {
       const err = error as { response?: { data?: { detail?: string, message?: string } } };
       toast.error(err.response?.data?.detail || err.response?.data?.message || 'Error al registrar la venta');
+    },
+  });
+}
+
+export interface RegistrarPagoVentaVariables {
+  idVenta: number;
+  metodoPago: MetodoPagoVenta;
+  monto: number;
+}
+
+/**
+ * Hook for registering a later payment against a credit sale
+ * POST /api/v1/ventas/{id}/pagos
+ */
+export function useRegistrarPagoVenta() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ idVenta, metodoPago, monto }: RegistrarPagoVentaVariables) => {
+      const response = await api.post<Pago>(`/api/v1/ventas/${idVenta}/pagos`, {
+        MetodoPago: metodoPagoMap[metodoPago] || 1,
+        Monto: monto,
+      });
+      return response.data;
+    },
+    onSuccess: async () => {
+      toast.success('Pago registrado exitosamente');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['cliente'] }),
+        queryClient.invalidateQueries({ queryKey: ['ventas'] }),
+        queryClient.invalidateQueries({ queryKey: ['caja'] }),
+      ]);
+    },
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error, 'Error al registrar el pago'));
     },
   });
 }

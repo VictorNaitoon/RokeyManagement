@@ -56,14 +56,28 @@ export interface DetalleVenta {
 }
 
 /**
+ * Medios de pago del enum MetodoPago del backend.
+ * El wire envía el valor numérico (1..5).
+ */
+export type MetodoPagoVenta =
+  | 'Efectivo'
+  | 'TarjetaCredito'
+  | 'TarjetaDebito'
+  | 'Transferencia'
+  | 'MercadoPago';
+
+/**
  * Pago - payment record
  * GET /api/v1/ventas/{id}/pagos
  */
 export interface Pago {
   id: number;
   idVenta: number;
-  metodoPago: 'Efectivo' | 'TarjetaCredito' | 'TarjetaDebito' | 'Transferencia';
+  metodoPago: MetodoPagoVenta;
+  metodoPagoNombre?: string;
   monto: number;
+  fechaPago?: string | null;
+  idCaja?: number | null;
 }
 
 // ============================================
@@ -87,7 +101,16 @@ export interface CrearVentaDetalleRequest {
 }
 
 export interface CrearVentaPagoRequest {
-  metodoPago: 'Efectivo' | 'TarjetaCredito' | 'TarjetaDebito' | 'Transferencia';
+  metodoPago: MetodoPagoVenta;
+  monto: number;
+}
+
+/**
+ * Request for registering a later payment against a sale
+ * POST /api/v1/ventas/{id}/pagos
+ */
+export interface RegistrarPagoVentaRequest {
+  metodoPago: MetodoPagoVenta;
   monto: number;
 }
 

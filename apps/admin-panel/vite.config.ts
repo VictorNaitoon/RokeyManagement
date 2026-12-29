@@ -28,6 +28,10 @@ export default defineConfig({
       'src/tests/dashboardBannerFocus.test.tsx',
       'src/tests/verifierBannerFocusProbes.test.tsx',
       'src/tests/cierreCajaDetalle.test.tsx',
+      'src/tests/ventaFiadoSchema.test.ts',
+      'src/tests/posFiado.test.tsx',
+      'src/tests/useRegistrarPagoVenta.test.tsx',
+      'src/tests/clienteCtaCteFiado.test.tsx',
     ],
   },
   server: {

@@ -56,7 +56,7 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
   const getProductoNombre = (d: any) => d.productoNombre ?? d.ProductoNombre ?? d.nombreProducto ?? d.NombreProducto ?? d.nombre ?? d.Nombre ?? '-';
   const getPrecioUnitario = (d: any) => d.precioUnitario ?? d.PrecioUnitario ?? d.precio ?? d.Precio ?? 0;
 
-  // La API devuelve números: 1=Efectivo, 2=Tarjeta Crédito, 3=Tarjeta Débito, 4=Transferencia
+  // La API devuelve números: 1=Efectivo, 2=Tarjeta Crédito, 3=Tarjeta Débito, 4=Transferencia, 5=Mercado Pago
   const getMetodoPagoLabel = (metodo: string | number) => {
     const num = typeof metodo === 'string' ? parseInt(metodo, 10) : metodo;
     const labels: Record<number, string> = {
@@ -65,6 +65,7 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
       2: 'Tarjeta de Crédito',
       3: 'Tarjeta de Débito',
       4: 'Transferencia',
+      5: 'Mercado Pago',
     };
     // Si ya viene como string (Efectivo, TarjetaCredito, etc.), mapear también
     if (typeof metodo === 'string' && isNaN(num)) {
@@ -73,6 +74,8 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
         'TarjetaCredito': 'Tarjeta de Crédito',
         'TarjetaDebito': 'Tarjeta de Débito',
         'Transferencia': 'Transferencia',
+        'TransferenciaBancaria': 'Transferencia',
+        'MercadoPago': 'Mercado Pago',
       };
       return strLabels[metodo] || metodo;
     }
