@@ -8,5 +8,7 @@ namespace API.DTO.Response.Ventas
         public Enums.MetodoPago MetodoPago { get; set; }
         public string? MetodoPagoNombre { get; set; }
         public decimal Monto { get; set; }
+        public DateTime? FechaPago { get; set; }
+        public int? IdCaja { get; set; }
     }
 }

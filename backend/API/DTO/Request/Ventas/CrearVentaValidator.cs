@@ -29,25 +29,31 @@ namespace API.DTO.Request.Ventas
                     .WithMessage("El precio unitario debe ser mayor a cero.");
             });
 
+            // La lista de pagos puede estar vacía (venta 100% fiada).
             RuleFor(x => x.Pagos)
-                .NotEmpty().WithMessage("Debe registrarse al menos un método de pago.");
+                .NotNull().WithMessage("La lista de pagos no puede ser nula.");
 
             RuleForEach(x => x.Pagos).ChildRules(pago =>
             {
+                pago.RuleFor(p => p.MetodoPago)
+                    .IsInEnum()
+                    .WithMessage("El método de pago no es válido.");
+
                 pago.RuleFor(p => p.Monto)
                     .GreaterThan(0)
                     .WithMessage("El monto del pago debe ser mayor a cero.");
             });
 
-            // Validar que la suma de pagos sea igual al total de la venta
+            // La suma de pagos no puede superar el total. La habilitación de fiado
+            // y el límite de crédito se validan en el servicio con el cliente resuelto.
             RuleFor(x => x)
                 .Must((request) =>
                 {
-                    var totalVenta = request.Detalles.Sum(d => d.Cantidad * d.PrecioUnitario);
-                    var sumaPagos = request.Pagos.Sum(p => p.Monto);
-                    return sumaPagos == totalVenta;
+                    var totalVenta = request.Detalles?.Sum(d => d.Cantidad * d.PrecioUnitario) ?? 0m;
+                    var sumaPagos = request.Pagos?.Sum(p => p.Monto) ?? 0m;
+                    return sumaPagos <= totalVenta;
                 })
-                .WithMessage("La suma de pagos debe coincidir con el total de la venta.");
+                .WithMessage("La suma de pagos no puede superar el total de la venta.");
         }
     }
 }

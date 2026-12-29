@@ -542,8 +542,13 @@ namespace API.Services.Presupuestos
                 Id = p.Id,
                 MetodoPago = p.MetodoPago,
                 MetodoPagoNombre = p.MetodoPago.ToString(),
-                Monto = p.Monto
+                Monto = p.Monto,
+                FechaPago = p.FechaPago,
+                IdCaja = p.IdCaja
             }).ToList() ?? new List<PagoResponse>();
+
+            var totalPagado = venta.Pagos?.Sum(p => p.Monto) ?? 0m;
+            var saldoPendiente = Math.Max(venta.TotalVenta - totalPagado, 0m);
 
             return new VentaResponse
             {
@@ -555,6 +560,8 @@ namespace API.Services.Presupuestos
                 IdCliente = venta.IdCliente > 0 ? venta.IdCliente : null,
                 NombreCliente = venta.Cliente?.Nombre,
                 Estado = venta.Anulada ? "Anulada" : "Activa",
+                TotalPagado = totalPagado,
+                SaldoPendiente = saldoPendiente,
                 Detalles = detalles,
                 Pagos = pagos
             };

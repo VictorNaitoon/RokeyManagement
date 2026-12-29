@@ -209,6 +209,32 @@ namespace API.Data
                 .HasForeignKey(p => p.IdVenta)
                 .OnDelete(DeleteBehavior.Restrict); // No borrar el pago si la venta es borrada, para mantener el historial de pagos relacionados con esa venta.
 
+            // Pago -> Usuario (quién cobró; nullable para pagos legacy)
+            modelBuilder.Entity<Pago>()
+                .HasOne(p => p.Usuario)
+                .WithMany()
+                .HasForeignKey(p => p.IdUsuario)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Pago -> Caja (dónde se cobró; nullable para pagos legacy)
+            modelBuilder.Entity<Pago>()
+                .HasOne(p => p.Caja)
+                .WithMany()
+                .HasForeignKey(p => p.IdCaja)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Pago>().HasIndex(p => p.IdUsuario);
+            modelBuilder.Entity<Pago>().HasIndex(p => p.IdCaja);
+
+            // Venta -> Caja (caja en la que se devengó; nullable para ventas legacy)
+            modelBuilder.Entity<Venta>()
+                .HasOne(v => v.Caja)
+                .WithMany()
+                .HasForeignKey(v => v.IdCaja)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Venta>().HasIndex(v => v.IdCaja);
+
             // --- SAAS / SUSCRIPCIONES ---
             // Plan - Suscripcion
             modelBuilder.Entity<Suscripcion>()

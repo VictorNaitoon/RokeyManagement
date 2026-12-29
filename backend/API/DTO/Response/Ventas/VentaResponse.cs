@@ -10,6 +10,8 @@ namespace API.DTO.Response.Ventas
         public int? IdCliente { get; set; }
         public string? NombreCliente { get; set; }
         public string Estado { get; set; } = "Activa";
+        public decimal TotalPagado { get; set; }
+        public decimal SaldoPendiente { get; set; }
         public List<DetalleVentaResponse> Detalles { get; set; } = new();
         public List<PagoResponse> Pagos { get; set; } = new();
     }

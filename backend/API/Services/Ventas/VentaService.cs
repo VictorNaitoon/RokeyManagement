@@ -38,11 +38,18 @@ namespace API.Services.Ventas
 
             // Nota: La verificación de Estado == Inactivo ahora se maneja centralmente en SubscriptionBlockingMiddleware
 
-            // 1.5. Validar que hay una caja abierta
+            // 1.5. Validar que hay una caja abierta y resolver su ID para la venta y los pagos
             if (!await _cajaService.TieneCajaAbiertaAsync(_currentUser.NegocioId, ct))
             {
                 throw new InvalidOperationException("No hay una caja abierta. Abra una caja antes de registrar ventas.");
             }
+
+            // Puede ser null si la caja se cierra entre la validación y el registro del movimiento;
+            // en ese caso el movimiento falla dentro de la transacción y se revierte todo.
+            var cajaAbiertaId = await _context.Cajas
+                .Where(c => c.Id_negocio == _currentUser.NegocioId && c.Estado == "Abierta")
+                .Select(c => (int?)c.Id)
+                .FirstOrDefaultAsync(ct);
 
             // 2. Validar que todos los productos existen y pertenecen al mismo negocio
             var productoIds = request.Detalles.Select(d => d.IdProducto).Distinct().ToList();
@@ -71,30 +78,40 @@ namespace API.Services.Ventas
             // 5. Resolver el cliente: id existente, nombre escrito o "Consumidor Final"
             var cliente = await ResolverClienteAsync(request, ct);
 
-            // 6. Validar límite de crédito si el cliente tiene fiado habilitado
-            await ValidarCreditoClienteAsync(cliente.Id, request.Pagos, totalVenta, ct);
-
-            // 7. Validar suma de pagos
-            var sumaPagos = request.Pagos.Sum(p => p.Monto);
-            if (sumaPagos != totalVenta)
+            // 6. Validar pagos: cada uno > 0 y la suma no puede superar el total.
+            //    La lista vacía es válida (venta 100% fiada).
+            var pagos = request.Pagos ?? new List<DTO.Request.Ventas.PagoRequest>();
+            if (pagos.Any(p => p.Monto <= 0))
             {
-                throw new InvalidOperationException("La suma de pagos debe coincidir con el total de la venta");
+                throw new InvalidOperationException("El monto del pago debe ser mayor a cero.");
             }
 
+            var sumaPagos = pagos.Sum(p => p.Monto);
+            if (sumaPagos > totalVenta)
+            {
+                throw new InvalidOperationException("La suma de pagos no puede superar el total de la venta.");
+            }
+
+            // 7. Validar crédito solo por el monto impago (fiado)
+            var montoFiado = totalVenta - sumaPagos;
+            await ValidarCreditoClienteAsync(cliente, montoFiado, ct);
+
             var idCliente = cliente.Id;
+            var fechaVenta = DateTime.UtcNow;
 
             // 8. Usar transacción para atomicidad
             using var transaction = await _context.Database.BeginTransactionAsync(ct);
             try
             {
-                // 9. Crear la venta
+                // 9. Crear la venta (IdCaja registra dónde se devengó aunque no haya movimiento)
                 var venta = new Venta
                 {
                     Id_negocio = _currentUser.NegocioId,
                     IdUsuario = _currentUser.UserId,
                     IdCliente = idCliente,
-                    FechaVenta = DateTime.UtcNow,
-                    TotalVenta = totalVenta
+                    FechaVenta = fechaVenta,
+                    TotalVenta = totalVenta,
+                    IdCaja = cajaAbiertaId
                 };
 
                 _context.Ventas.Add(venta);
@@ -147,14 +164,17 @@ namespace API.Services.Ventas
                     }
                 }
 
-                // 14. Crear pagos
-                foreach (var pago in request.Pagos)
+                // 14. Crear pagos (plata real recibida) con su metadata de cobro
+                foreach (var pago in pagos)
                 {
                     var nuevoPago = new Pago
                     {
                         IdVenta = venta.Id,
                         MetodoPago = pago.MetodoPago,
-                        Monto = pago.Monto
+                        Monto = pago.Monto,
+                        FechaPago = fechaVenta,
+                        IdUsuario = _currentUser.UserId,
+                        IdCaja = cajaAbiertaId
                     };
 
                     _context.Pagos.Add(nuevoPago);
@@ -162,18 +182,22 @@ namespace API.Services.Ventas
 
                 await _context.SaveChangesAsync(ct);
 
-                // 15. Registrar movimiento de caja automático (Ingreso) dentro de la misma transacción.
+                // 15. Registrar movimiento de caja automático (Ingreso) por lo cobrado,
+                //     dentro de la misma transacción. Si Σ Pagos == 0 (100% fiado) no hay movimiento.
                 //     Si falla, se revierte la venta completa (venta, detalles, pagos y stock).
-                await _cajaService.AgregarMovimientoAsync(
-                    new DTO.Request.Caja.AgregarMovimientoCajaRequest
-                    {
-                        Tipo = "Ingreso",
-                        Monto = totalVenta,
-                        Descripcion = $"Venta #{venta.Id}"
-                    },
-                    _currentUser.UserId,
-                    _currentUser.NegocioId,
-                    ct);
+                if (sumaPagos > 0)
+                {
+                    await _cajaService.AgregarMovimientoAsync(
+                        new DTO.Request.Caja.AgregarMovimientoCajaRequest
+                        {
+                            Tipo = "Ingreso",
+                            Monto = sumaPagos,
+                            Descripcion = $"Venta #{venta.Id}"
+                        },
+                        _currentUser.UserId,
+                        _currentUser.NegocioId,
+                        ct);
+                }
 
                 await transaction.CommitAsync(ct);
 
@@ -238,6 +262,9 @@ namespace API.Services.Ventas
                 }
             }
 
+            // Dinero realmente cobrado: solo eso se devuelve de la caja al anular.
+            var totalCobrado = venta.Pagos?.Sum(p => p.Monto) ?? 0m;
+
             // 4. Usar transacción
             using var transaction = await _context.Database.BeginTransactionAsync(ct);
             try
@@ -288,18 +315,21 @@ namespace API.Services.Ventas
 
                 await _context.SaveChangesAsync(ct);
 
-                // 9. Registrar movimiento de caja automático (Egreso por anulación) dentro de la misma transacción.
-                //    Si falla, se revierte la anulación completa (venta y stock).
-                await _cajaService.AgregarMovimientoAsync(
-                    new DTO.Request.Caja.AgregarMovimientoCajaRequest
-                    {
-                        Tipo = "Egreso",
-                        Monto = venta.TotalVenta,
-                        Descripcion = $"Anulación de Venta #{venta.Id}"
-                    },
-                    _currentUser.UserId,
-                    _currentUser.NegocioId,
-                    ct);
+                // 9. Registrar movimiento de caja automático (Egreso por lo cobrado) dentro de la misma transacción.
+                //    Si no se cobró nada (100% fiado), no hay movimiento. Si falla, se revierte todo.
+                if (totalCobrado > 0)
+                {
+                    await _cajaService.AgregarMovimientoAsync(
+                        new DTO.Request.Caja.AgregarMovimientoCajaRequest
+                        {
+                            Tipo = "Egreso",
+                            Monto = totalCobrado,
+                            Descripcion = $"Anulación de Venta #{venta.Id}"
+                        },
+                        _currentUser.UserId,
+                        _currentUser.NegocioId,
+                        ct);
+                }
 
                 await transaction.CommitAsync(ct);
 
@@ -461,7 +491,9 @@ namespace API.Services.Ventas
                     Id = p.Id,
                     MetodoPago = p.MetodoPago,
                     MetodoPagoNombre = p.MetodoPago.ToString(),
-                    Monto = p.Monto
+                    Monto = p.Monto,
+                    FechaPago = p.FechaPago,
+                    IdCaja = p.IdCaja
                 })
                 .ToListAsync(ct);
 
@@ -485,8 +517,13 @@ namespace API.Services.Ventas
                 Id = p.Id,
                 MetodoPago = p.MetodoPago,
                 MetodoPagoNombre = p.MetodoPago.ToString(),
-                Monto = p.Monto
+                Monto = p.Monto,
+                FechaPago = p.FechaPago,
+                IdCaja = p.IdCaja
             }).ToList() ?? new List<PagoResponse>();
+
+            var totalPagado = venta.Pagos?.Sum(p => p.Monto) ?? 0m;
+            var saldoPendiente = Math.Max(venta.TotalVenta - totalPagado, 0m);
 
             return new VentaResponse
             {
@@ -498,6 +535,8 @@ namespace API.Services.Ventas
                 IdCliente = venta.IdCliente > 0 ? venta.IdCliente : null,
                 NombreCliente = venta.Cliente?.Nombre,
                 Estado = venta.Anulada ? "Anulada" : "Activa",
+                TotalPagado = totalPagado,
+                SaldoPendiente = saldoPendiente,
                 Detalles = detalles,
                 Pagos = pagos
             };
@@ -545,7 +584,8 @@ namespace API.Services.Ventas
                     Id_negocio = _currentUser.NegocioId,
                     Nombre = nombre,
                     FechaAlta = DateTime.UtcNow,
-                    Activo = true
+                    Activo = true,
+                    PermiteFiado = false
                 };
                 _context.Clientes.Add(cliente);
                 await _context.SaveChangesAsync(ct);
@@ -572,7 +612,8 @@ namespace API.Services.Ventas
                     Telefono = "",
                     Email = "",
                     Direccion = "",
-                    FechaAlta = DateTime.UtcNow
+                    FechaAlta = DateTime.UtcNow,
+                    PermiteFiado = false
                 };
                 _context.Clientes.Add(consumidorFinal);
                 await _context.SaveChangesAsync(ct);
@@ -583,94 +624,93 @@ namespace API.Services.Ventas
         }
 
         /// <summary>
-        /// Valida el límite de crédito del cliente antes de crear una venta.
-        /// Se salta la validación si:
-        /// - El cliente no tiene permitido el fiado (PermiteFiado = false)
-        /// - El límite de crédito es 0 o null
-        /// - La venta es pagada completamente en efectivo
+        /// Valida el fiado de una venta según el monto impago (<paramref name="montoFiado"/>).
+        /// Reglas:
+        /// - Venta totalmente pagada (montoFiado &lt;= 0): no aplica validación de crédito.
+        /// - "Consumidor Final" no puede comprar a fiado.
+        /// - El cliente debe tener PermiteFiado = true.
+        /// - LimiteCredito == null con PermiteFiado = true significa sin límite.
+        /// - LimiteCredito &lt;= 0 bloquea el fiado.
+        /// - El monto impago no puede superar (LimiteCredito - deuda actual).
         /// </summary>
         private async Task ValidarCreditoClienteAsync(
-            int clienteId,
-            List<DTO.Request.Ventas.PagoRequest> pagos,
-            decimal montoVenta,
+            Cliente cliente,
+            decimal montoFiado,
             CancellationToken ct)
         {
-            // 1. Obtener el cliente
-            var cliente = await _context.Clientes
-                .FirstOrDefaultAsync(c => c.Id == clienteId && c.Id_negocio == _currentUser.NegocioId, ct);
-
-            if (cliente == null)
+            // Venta totalmente pagada (cualquier medio): no hay deuda, no aplica crédito.
+            if (montoFiado <= 0)
             {
-                // Cliente no encontrado, no validamos crédito (podría ser consumidor final)
                 return;
             }
 
-            // 2. Si el cliente no tiene permitido el fiado, omitir validación
+            // Consumidor Final nunca accede a fiado, aunque el registro esté editado.
+            if (string.Equals(cliente.Nombre?.Trim(), "Consumidor Final", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("No se puede vender a fiado a Consumidor Final.");
+            }
+
             if (!cliente.PermiteFiado)
             {
-                _logger.LogDebug("Cliente {ClienteId} no tiene permitido el fiado. Se omite validación de crédito.", clienteId);
-                return;
+                throw new InvalidOperationException(
+                    $"El cliente '{cliente.Nombre}' no tiene permitido el fiado.");
             }
 
-            // 3. Si el límite de crédito es 0 o null con fiado habilitado, no se permite crédito
-            if (cliente.LimiteCredito == null || cliente.LimiteCredito <= 0)
+            if (cliente.LimiteCredito.HasValue && cliente.LimiteCredito.Value <= 0)
             {
                 throw new InvalidOperationException(
-                    $"El cliente no tiene límite de crédito configured. Configure un límite de crédito mayor a 0 para permitir ventas a fiado.");
+                    "El cliente tiene el límite de crédito en 0. Configure un límite mayor a 0 o déjelo vacío para permitir ventas a fiado sin límite.");
             }
 
-            // 4. Determinar si la venta es pagada en efectivo (pago inmediato)
-            // Una venta es "pagada en efectivo" si TODOS los pagos son en efectivo
-            bool esPagoInmediato = pagos.All(p => p.MetodoPago == Enums.MetodoPago.Efectivo);
-            if (esPagoInmediato)
+            // Deuda actual: suma de saldos impagos de ventas activas del cliente.
+            var ventasActivas = await _context.Ventas
+                .Where(v => v.IdCliente == cliente.Id
+                            && v.Id_negocio == _currentUser.NegocioId
+                            && !v.Anulada)
+                .Select(v => new { v.Id, v.TotalVenta })
+                .ToListAsync(ct);
+
+            var ventaIds = ventasActivas.Select(v => v.Id).ToList();
+            var pagosPorVenta = ventaIds.Count == 0
+                ? new Dictionary<int, decimal>()
+                : await _context.Pagos
+                    .Where(p => ventaIds.Contains(p.IdVenta))
+                    .GroupBy(p => p.IdVenta)
+                    .Select(g => new { IdVenta = g.Key, Total = g.Sum(p => p.Monto) })
+                    .ToDictionaryAsync(x => x.IdVenta, x => x.Total, ct);
+
+            var deudaActual = ventasActivas.Sum(v =>
+                Math.Max(v.TotalVenta - pagosPorVenta.GetValueOrDefault(v.Id, 0m), 0m));
+
+            // LimiteCredito null con PermiteFiado = true: sin límite.
+            if (!cliente.LimiteCredito.HasValue)
             {
-                _logger.LogDebug("Venta pagada en efectivo. Se omite validación de crédito para cliente {ClienteId}.", clienteId);
+                _logger.LogDebug(
+                    "Cliente {ClienteId} sin límite de crédito (sin límite). Monto fiado: {MontoFiado}",
+                    cliente.Id, montoFiado);
                 return;
             }
 
-            // 5. Calcular el saldo pendiente actual del cliente (ventas fiadas no pagadas)
-            var ventasFiado = await _context.Ventas
-                .Where(v => v.IdCliente == clienteId 
-                            && v.Id_negocio == _currentUser.NegocioId 
-                            && !v.Anulada)
-                .ToListAsync(ct);
-
-            decimal totalFiado = 0;
-            foreach (var venta in ventasFiado)
-            {
-                // Calcular cuanto se ha pagado en esta venta
-                var pagosVenta = await _context.Pagos
-                    .Where(p => p.IdVenta == venta.Id)
-                    .SumAsync(p => (decimal?)p.Monto, ct) ?? 0;
-
-                // Si el pago es menor al total, hay saldo pendiente
-                if (pagosVenta < venta.TotalVenta)
-                {
-                    totalFiado += (venta.TotalVenta - pagosVenta);
-                }
-            }
-
-            // 6. Verificar si agregar esta venta excede el límite
-            decimal creditoDisponible = cliente.LimiteCredito.Value - totalFiado;
-            if (montoVenta > creditoDisponible)
+            var creditoDisponible = cliente.LimiteCredito.Value - deudaActual;
+            if (montoFiado > creditoDisponible)
             {
                 _logger.LogWarning(
                     "Venta rechazada por límite de crédito. Cliente {ClienteId}, Límite: {LimiteCredito}, " +
-                    "Saldo pendiente: {SaldoPendiente}, Venta actual: {MontoVenta}, Crédito disponible: {CreditoDisponible}",
-                    clienteId, cliente.LimiteCredito, totalFiado, montoVenta, creditoDisponible);
+                    "Saldo pendiente: {SaldoPendiente}, Monto fiado: {MontoFiado}, Crédito disponible: {CreditoDisponible}",
+                    cliente.Id, cliente.LimiteCredito, deudaActual, montoFiado, creditoDisponible);
 
                 throw new InvalidOperationException(
-                    $"La venta excede el límite de crédito del cliente. " +
-                    $"Límite: ${cliente.LimiteCredito:N2}, " +
-                    $"Saldo pendiente: ${totalFiado:N2}, " +
-                    $"Venta actual: ${montoVenta:N2}, " +
+                    "La venta excede el límite de crédito del cliente. " +
+                    $"Límite: ${cliente.LimiteCredito.Value:N2}, " +
+                    $"Saldo pendiente: ${deudaActual:N2}, " +
+                    $"Monto fiado: ${montoFiado:N2}, " +
                     $"Crédito disponible: ${creditoDisponible:N2}");
             }
 
             _logger.LogDebug(
-                "Validación de crédito passed. Cliente {ClienteId}, Saldo pendiente: {SaldoPendiente}, " +
-                "Venta actual: {MontoVenta}, Crédito disponible después: {CreditoDisponible}",
-                clienteId, totalFiado, montoVenta, creditoDisponible - montoVenta);
+                "Validación de crédito superada. Cliente {ClienteId}, Saldo pendiente: {SaldoPendiente}, " +
+                "Monto fiado: {MontoFiado}, Crédito disponible después: {CreditoDisponible}",
+                cliente.Id, deudaActual, montoFiado, creditoDisponible - montoFiado);
         }
     }
 }
