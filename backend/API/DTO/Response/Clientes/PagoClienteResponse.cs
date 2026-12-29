@@ -9,6 +9,8 @@ namespace API.DTO.Response.Clientes
         DateTime FechaVenta,
         string MetodoPago,
         decimal Monto,
-        string? NumeroComprobante
+        string? NumeroComprobante,
+        DateTime? FechaPago = null,
+        int? IdCaja = null
     );
 }

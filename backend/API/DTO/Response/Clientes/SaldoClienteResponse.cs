@@ -9,8 +9,8 @@ namespace API.DTO.Response.Clientes
         decimal TotalVentasFiado,
         decimal TotalPagado,
         decimal SaldoPendiente,
-        decimal LimiteCredito,
-        decimal CreditoDisponible,
+        decimal? LimiteCredito,
+        decimal? CreditoDisponible,
         bool PermiteFiado,
         int CantidadVentasPendientes,
         List<VentaResumenResponse> VentasPendientes
