@@ -163,6 +163,50 @@ namespace API.Controllers.Ventas
         }
 
         /// <summary>
+        /// Registra un cobro posterior contra una venta (fiado / cuenta corriente)
+        /// </summary>
+        /// <param name="id">ID de la venta</param>
+        /// <param name="request">Método de pago y monto a cobrar</param>
+        /// <returns>Pago registrado</returns>
+        [HttpPost("{id}/pagos")]
+        [ProducesResponseType(typeof(PagoResponse), 201)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(401)]
+        [ProducesResponseType(403)]
+        [ProducesResponseType(404)]
+        public async Task<IActionResult> RegistrarPago(int id, [FromBody] RegistrarPagoVentaRequest request, CancellationToken ct = default)
+        {
+            if (_currentUser.IsSuperAdmin)
+            {
+                return StatusCode(403, new { message = "El super administrador no puede gestionar ventas de un negocio" });
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            try
+            {
+                var pago = await _ventaService.RegistrarPagoVentaAsync(id, request, ct);
+                return CreatedAtAction(nameof(ObtenerPagosVenta), new { id }, pago);
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (ex.Message.Contains("no encontrada", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(new { message = ex.Message });
+                }
+
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (ValidationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
         /// Obtiene los detalles de una venta específica
         /// </summary>
         /// <param name="id">ID de la venta</param>

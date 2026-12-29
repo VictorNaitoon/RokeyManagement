@@ -361,6 +361,122 @@ namespace API.Services.Ventas
             }
         }
 
+        public async Task<PagoResponse> RegistrarPagoVentaAsync(int ventaId, RegistrarPagoVentaRequest request, CancellationToken ct)
+        {
+            // 1. Obtener la venta del negocio (multi-tenancy)
+            var venta = await _context.Ventas
+                .FirstOrDefaultAsync(v => v.Id == ventaId && v.Id_negocio == _currentUser.NegocioId, ct);
+
+            if (venta == null)
+            {
+                throw new InvalidOperationException("Venta no encontrada");
+            }
+
+            if (venta.Anulada)
+            {
+                throw new InvalidOperationException("No se pueden registrar pagos para una venta anulada.");
+            }
+
+            // 2. Calcular saldo pendiente real desde los pagos registrados
+            var totalPagado = await _context.Pagos
+                .Where(p => p.IdVenta == venta.Id)
+                .SumAsync(p => (decimal?)p.Monto, ct) ?? 0m;
+            var saldoPendiente = Math.Max(venta.TotalVenta - totalPagado, 0m);
+
+            if (saldoPendiente <= 0)
+            {
+                throw new InvalidOperationException("La venta ya está completamente pagada.");
+            }
+
+            if (request.Monto > saldoPendiente)
+            {
+                throw new InvalidOperationException(
+                    $"El monto del pago supera el saldo pendiente de la venta (${saldoPendiente:N2}).");
+            }
+
+            // 3. Exigir caja abierta: el cobro entra a la caja actual
+            var cajaAbiertaId = await _context.Cajas
+                .Where(c => c.Id_negocio == _currentUser.NegocioId && c.Estado == "Abierta")
+                .Select(c => (int?)c.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (cajaAbiertaId == null)
+            {
+                throw new InvalidOperationException("No hay una caja abierta para agregar movimientos.");
+            }
+
+            // 4. Transacción: Pago + MovimientoCaja juntos o ninguno
+            using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var pago = new Pago
+                {
+                    IdVenta = venta.Id,
+                    MetodoPago = request.MetodoPago,
+                    Monto = request.Monto,
+                    FechaPago = DateTime.UtcNow,
+                    IdUsuario = _currentUser.UserId,
+                    IdCaja = cajaAbiertaId
+                };
+
+                _context.Pagos.Add(pago);
+                await _context.SaveChangesAsync(ct);
+
+                await _cajaService.AgregarMovimientoAsync(
+                    new DTO.Request.Caja.AgregarMovimientoCajaRequest
+                    {
+                        Tipo = "Ingreso",
+                        Monto = request.Monto,
+                        Descripcion = $"Cobro Venta #{venta.Id}"
+                    },
+                    _currentUser.UserId,
+                    _currentUser.NegocioId,
+                    ct);
+
+                await transaction.CommitAsync(ct);
+
+                await _auditoriaService.RegistrarAsync(
+                    "Venta",
+                    venta.Id,
+                    "PAGO",
+                    new
+                    {
+                        TotalVenta = venta.TotalVenta,
+                        TotalPagado = totalPagado,
+                        SaldoPendiente = saldoPendiente
+                    },
+                    new
+                    {
+                        pago.Id,
+                        pago.MetodoPago,
+                        pago.Monto,
+                        TotalPagado = totalPagado + request.Monto,
+                        SaldoPendiente = saldoPendiente - request.Monto
+                    },
+                    ct);
+
+                _logger.LogInformation(
+                    "Pago {PagoId} registrado para venta {VentaId} por usuario {UsuarioId}",
+                    pago.Id, venta.Id, _currentUser.UserId);
+
+                return new PagoResponse
+                {
+                    Id = pago.Id,
+                    MetodoPago = pago.MetodoPago,
+                    MetodoPagoNombre = pago.MetodoPago.ToString(),
+                    Monto = pago.Monto,
+                    FechaPago = pago.FechaPago,
+                    IdCaja = pago.IdCaja
+                };
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync(ct);
+                _logger.LogError(ex, "Error al registrar pago para venta {VentaId}", ventaId);
+                throw;
+            }
+        }
+
         public async Task<VentaResponse?> ObtenerVentaPorIdAsync(int ventaId, CancellationToken ct)
         {
             var venta = await _context.Ventas
