@@ -215,7 +215,11 @@ namespace API.Services.Caja
         }
 
         /// <summary>
-        /// Calcula la ganancia real de una caja (tenant-filtered, agregado sin costos por producto)
+        /// Calcula la ganancia real de una caja (tenant-filtered, agregado sin costos por producto).
+        /// Devengado: ventas activas cuya caja es esta (Venta.IdCaja) o, en ventas legacy sin
+        /// IdCaja, las vinculadas por un movimiento "Venta #&lt;id&gt;" de esta caja.
+        /// Cobrado: pagos activos cuya caja es esta (Pago.IdCaja) o, en pagos legacy sin IdCaja,
+        /// los de ventas de esta caja. Una caja sin ventas propias puede mostrar solo cobranzas.
         /// </summary>
         public async Task<GananciaCajaResponse> ObtenerGananciaAsync(int cajaId, int negocioId, CancellationToken ct = default)
         {
@@ -228,13 +232,13 @@ namespace API.Services.Caja
                 throw new KeyNotFoundException($"Caja con id '{cajaId}' no encontrada para este negocio.");
             }
 
-            // Venta IDs are recorded in movimientos as "Venta #<id>" (VentaService)
+            // Legacy fallback: ventas sin Venta.IdCaja referenciadas por movimientos "Venta #<id>" de esta caja.
             var descripciones = await _context.MovimientosCaja
                 .Where(m => m.Id_caja == cajaId && m.Id_negocio == negocioId && m.Descripcion != null)
                 .Select(m => m.Descripcion!)
                 .ToListAsync(ct);
 
-            var ventaIds = descripciones
+            var legacyVentaIds = descripciones
                 .Select(d =>
                 {
                     const string prefix = "Venta #";
@@ -246,47 +250,52 @@ namespace API.Services.Caja
                 .Distinct()
                 .ToList();
 
-            if (ventaIds.Count == 0)
-            {
-                return new GananciaCajaResponse();
-            }
-
-            // Only active (non-voided) sales of this tenant count
+            // Ventas activas devengadas en esta caja (por IdCaja o por fallback legacy).
             var ventasActivas = await _context.Ventas
-                .Where(v => ventaIds.Contains(v.Id) && v.Id_negocio == negocioId && !v.Anulada)
+                .Where(v => v.Id_negocio == negocioId
+                            && !v.Anulada
+                            && (v.IdCaja == cajaId
+                                || (v.IdCaja == null && legacyVentaIds.Contains(v.Id))))
                 .Select(v => new { v.Id, v.TotalVenta })
                 .ToListAsync(ct);
-
-            if (ventasActivas.Count == 0)
-            {
-                return new GananciaCajaResponse();
-            }
 
             var ventasActivasIds = ventasActivas.Select(v => v.Id).ToList();
 
             // Ganancia: mismo cálculo de siempre, (PrecioUnitario - PrecioCompra) * Cantidad.
-            var ganancia = await (
-                from d in _context.DetallesVenta
-                join p in _context.Productos on d.IdProducto equals p.Id
-                where ventasActivasIds.Contains(d.IdVenta)
-                    && p.Id_negocio == negocioId
-                select (d.PrecioUnitario - p.PrecioCompra) * d.Cantidad
-            ).SumAsync(ct);
+            var ganancia = ventasActivasIds.Count == 0
+                ? 0m
+                : await (
+                    from d in _context.DetallesVenta
+                    join p in _context.Productos on d.IdProducto equals p.Id
+                    where ventasActivasIds.Contains(d.IdVenta)
+                        && p.Id_negocio == negocioId
+                    select (d.PrecioUnitario - p.PrecioCompra) * d.Cantidad
+                ).SumAsync(ct);
 
             // Costo de lo vendido: misma base y filtro que la ganancia.
-            var costoVendido = await (
-                from d in _context.DetallesVenta
-                join p in _context.Productos on d.IdProducto equals p.Id
-                where ventasActivasIds.Contains(d.IdVenta)
-                    && p.Id_negocio == negocioId
-                select p.PrecioCompra * d.Cantidad
-            ).SumAsync(ct);
+            var costoVendido = ventasActivasIds.Count == 0
+                ? 0m
+                : await (
+                    from d in _context.DetallesVenta
+                    join p in _context.Productos on d.IdProducto equals p.Id
+                    where ventasActivasIds.Contains(d.IdVenta)
+                        && p.Id_negocio == negocioId
+                    select p.PrecioCompra * d.Cantidad
+                ).SumAsync(ct);
 
-            // Cobrado por medio de pago: solo pagos de las ventas activas de esta caja.
-            var pagos = await _context.Pagos
-                .Where(p => ventasActivasIds.Contains(p.IdVenta))
-                .Select(p => new { p.MetodoPago, p.Monto })
-                .ToListAsync(ct);
+            // Cobrado por medio de pago: pagos de esta caja (Pago.IdCaja) o legacy (IdCaja null)
+            // de ventas activas que pertenecen a esta caja. Solo ventas activas del negocio.
+            var pagos = await (
+                from p in _context.Pagos
+                join v in _context.Ventas on p.IdVenta equals v.Id
+                where v.Id_negocio == negocioId
+                    && !v.Anulada
+                    && (p.IdCaja == cajaId
+                        || (p.IdCaja == null
+                            && (v.IdCaja == cajaId
+                                || (v.IdCaja == null && legacyVentaIds.Contains(v.Id)))))
+                select new { p.MetodoPago, p.Monto }
+            ).ToListAsync(ct);
 
             var pagosPorMetodo = pagos
                 .GroupBy(p => p.MetodoPago)
