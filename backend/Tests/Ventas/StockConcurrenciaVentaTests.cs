@@ -359,6 +359,32 @@ public class StockConcurrenciaVentaTests
         }
     }
 
+    [Fact]
+    public async Task Producto_CheckConstraint_RechazaStockNegativoEnBaseDeDatos()
+    {
+        var dbPath = await CreateSeededDatabaseAsync(stockInicial: 1);
+        try
+        {
+            await using (var connection = new SqliteConnection(CreateConnectionString(dbPath)))
+            {
+                await connection.OpenAsync();
+                var exception = await Assert.ThrowsAsync<SqliteException>(async () =>
+                {
+                    await using var cmd = connection.CreateCommand();
+                    cmd.CommandText = "UPDATE producto SET \"StockActual\" = -1 WHERE \"Id\" = 1";
+                    await cmd.ExecuteNonQueryAsync();
+                });
+                Assert.Contains("CHECK constraint failed", exception.Message, StringComparison.OrdinalIgnoreCase);
+            }
+
+            Assert.Equal(1, (await GetProductoAsync(dbPath)).StockActual);
+        }
+        finally
+        {
+            TryDelete(dbPath);
+        }
+    }
+
     private static async Task SeedVentaAsync(
         AppDbContext context,
         int id,
