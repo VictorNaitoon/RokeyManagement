@@ -381,12 +381,18 @@ namespace API.Services.Presupuestos
                 }
             }
 
-            // 4. Validar stock disponible
-            foreach (var detalle in presupuesto.DetallesPresupuesto)
+            // 4. Agregar cantidades por producto y validar stock como fast-fail; la garantía
+            //    real es el UPDATE condicional dentro de la transacción.
+            var cantidadesPorProducto = presupuesto.DetallesPresupuesto
+                .GroupBy(d => d.IdProducto)
+                .ToDictionary(g => g.Key, g => g.Sum(d => d.Cantidad));
+
+            foreach (var (productoId, cantidad) in cantidadesPorProducto.OrderBy(kv => kv.Key))
             {
-                if (!detalle.Producto.EsServicio && detalle.Producto.StockActual < detalle.Cantidad)
+                var producto = presupuesto.DetallesPresupuesto.First(d => d.IdProducto == productoId).Producto;
+                if (!producto.EsServicio && producto.StockActual < cantidad)
                 {
-                    throw new InvalidOperationException($"Stock insuficiente para el producto: {detalle.Producto.Nombre}. Stock actual: {detalle.Producto.StockActual}");
+                    throw new InvalidOperationException($"Stock insuficiente para el producto: {producto.Nombre}. Stock actual: {producto.StockActual}");
                 }
             }
 
@@ -394,6 +400,30 @@ namespace API.Services.Presupuestos
             using var transaction = await _context.Database.BeginTransactionAsync(ct);
             try
             {
+                // 5.5. Descontar stock con UPDATE condicional atómico por producto, en orden de
+                //      Id (anti-deadlock). Si otra operación concurrente ya tomó las unidades,
+                //      el WHERE afecta 0 filas: se revierte todo con stock insuficiente.
+                var stockNuevoPorProducto = new Dictionary<int, int>();
+                foreach (var (productoId, cantidad) in cantidadesPorProducto.OrderBy(kv => kv.Key))
+                {
+                    var producto = presupuesto.DetallesPresupuesto.First(d => d.IdProducto == productoId).Producto;
+                    if (producto.EsServicio) continue;
+
+                    var descontado = await StockAtomico.DescontarAsync(
+                        _context, _currentUser.NegocioId, productoId, cantidad, ct);
+
+                    if (!descontado)
+                    {
+                        var stockActual = await StockAtomico.ObtenerStockAsync(
+                            _context, _currentUser.NegocioId, productoId, ct) ?? 0;
+                        throw new InvalidOperationException(
+                            $"Stock insuficiente para el producto: {producto.Nombre}. Stock actual: {stockActual}");
+                    }
+
+                    stockNuevoPorProducto[productoId] = await StockAtomico.ObtenerStockAsync(
+                        _context, _currentUser.NegocioId, productoId, ct) ?? 0;
+                }
+
                 // 6. Crear la venta
                 var venta = new Venta
                 {
@@ -411,7 +441,7 @@ namespace API.Services.Presupuestos
                 
                 _logger.LogInformation("ConvertirAVentaAsync - Venta creada con Id: {VentaId}, IdCliente: {IdCliente}", venta.Id, venta.IdCliente);
 
-                // 7. Crear detalles de venta y deducir stock
+                // 7. Crear detalles de venta (una línea por ítem, precio histórico)
                 foreach (var detallePresupuesto in presupuesto.DetallesPresupuesto)
                 {
                     var detalleVenta = new DetalleVenta
@@ -423,38 +453,35 @@ namespace API.Services.Presupuestos
                     };
 
                     _context.DetallesVenta.Add(detalleVenta);
+                }
 
-                    // Deducir stock si no es servicio
-                    if (!detallePresupuesto.Producto.EsServicio)
+                // 7.5. Un MovimientoStock por producto con la cantidad total agregada y los
+                //      valores reales releídos dentro de la transacción.
+                foreach (var (productoId, cantidad) in cantidadesPorProducto.OrderBy(kv => kv.Key))
+                {
+                    if (!stockNuevoPorProducto.TryGetValue(productoId, out var stockNuevo)) continue;
+                    var producto = presupuesto.DetallesPresupuesto.First(d => d.IdProducto == productoId).Producto;
+
+                    _context.MovimientosStock.Add(new MovimientoStock
                     {
-                        var producto = detallePresupuesto.Producto;
-                        var stockAnterior = producto.StockActual;
-                        producto.StockActual -= detallePresupuesto.Cantidad;
+                        Id_negocio = _currentUser.NegocioId,
+                        IdProducto = productoId,
+                        IdUsuario = _currentUser.UserId,
+                        IdVenta = venta.Id,
+                        FechaMovimiento = DateTime.UtcNow,
+                        Cantidad = cantidad,
+                        TipoMovimiento = Enums.TipoMovimiento.VentaSalida,
+                        StockAnterior = stockNuevo + cantidad,
+                        StockNuevo = stockNuevo,
+                        Motivo = $"Presupuesto #{presupuesto.Id} → Venta #{venta.Id}"
+                    });
 
-                        // Crear MovimientoStock
-                        var movimientoStock = new MovimientoStock
-                        {
-                            Id_negocio = _currentUser.NegocioId,
-                            IdProducto = producto.Id,
-                            IdUsuario = _currentUser.UserId,
-                            IdVenta = venta.Id,
-                            FechaMovimiento = DateTime.UtcNow,
-                            Cantidad = detallePresupuesto.Cantidad,
-                            TipoMovimiento = Enums.TipoMovimiento.VentaSalida,
-                            StockAnterior = stockAnterior,
-                            StockNuevo = producto.StockActual,
-                            Motivo = $"Presupuesto #{presupuesto.Id} → Venta #{venta.Id}"
-                        };
-
-                        _context.MovimientosStock.Add(movimientoStock);
-
-                        // Verificar stock bajo
-                        if (producto.StockActual <= producto.StockMinimo)
-                        {
-                            _logger.LogWarning(
-                                "Stock bajo para producto {ProductoId} ({ProductoNombre}). Stock actual: {StockActual}, Mínimo: {StockMinimo}",
-                                producto.Id, producto.Nombre, producto.StockActual, producto.StockMinimo);
-                        }
+                    // Verificar stock bajo
+                    if (stockNuevo <= producto.StockMinimo)
+                    {
+                        _logger.LogWarning(
+                            "Stock bajo para producto {ProductoId} ({ProductoNombre}). Stock actual: {StockActual}, Mínimo: {StockMinimo}",
+                            productoId, producto.Nombre, stockNuevo, producto.StockMinimo);
                     }
                 }
 
