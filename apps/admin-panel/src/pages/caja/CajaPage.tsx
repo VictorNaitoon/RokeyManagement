@@ -293,6 +293,21 @@ export function CajaPage() {
                       )}
                     </dd>
                   </div>
+                  <div className="flex justify-between gap-2 pt-1">
+                    <dt className="text-muted-foreground">Total cobrado</dt>
+                    <dd className="font-semibold text-foreground" data-testid="cierre-total-cobrado">
+                      {gananciaLoading ? '…' : gananciaCaja ? formatArs(Math.max(gananciaCaja.totalVendido - (gananciaCaja.saldoPendienteCobro ?? 0), 0)) : '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2 pt-1">
+                    <dt className="text-muted-foreground">Saldo pendiente por cobrar</dt>
+                    <dd
+                      className={(gananciaCaja?.saldoPendienteCobro ?? 0) > 0.005 ? 'font-semibold text-orange-600' : 'font-semibold text-foreground'}
+                      data-testid="cierre-saldo-pendiente"
+                    >
+                      {gananciaLoading ? '…' : gananciaCaja ? formatArs(gananciaCaja.saldoPendienteCobro ?? 0) : '—'}
+                    </dd>
+                  </div>
                 </dl>
               </div>
               <div className="mt-4 space-y-3">

@@ -510,6 +510,7 @@ namespace API.Services.Ventas
                 .Where(v => v.Id_negocio == _currentUser.NegocioId)
                 .Include(v => v.Usuario)
                 .Include(v => v.Cliente)
+                .Include(v => v.Pagos)
                 .AsQueryable();
 
             // Filtrar por rango de fechas
@@ -536,6 +537,8 @@ namespace API.Services.Ventas
                     Id = v.Id,
                     Fecha = v.FechaVenta,
                     TotalVenta = v.TotalVenta,
+                    TotalPagado = v.Pagos != null ? v.Pagos.Sum(p => p.Monto) : 0m,
+                    SaldoPendiente = v.Pagos != null ? Math.Max(v.TotalVenta - v.Pagos.Sum(p => p.Monto), 0m) : v.TotalVenta,
                     NombreUsuario = v.Usuario != null ? v.Usuario.Nombre + " " + v.Usuario.Apellido : null,
                     NombreCliente = v.Cliente != null ? v.Cliente.Nombre : null,
                     Estado = v.Anulada ? "Anulada" : "Activa",

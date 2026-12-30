@@ -21,6 +21,8 @@ namespace API.DTO.Response.Ventas
         public int Id { get; set; }
         public DateTime Fecha { get; set; }
         public decimal TotalVenta { get; set; }
+        public decimal TotalPagado { get; set; }
+        public decimal SaldoPendiente { get; set; }
         public string? NombreUsuario { get; set; }
         public string? NombreCliente { get; set; }
         public string Estado { get; set; } = "Activa";

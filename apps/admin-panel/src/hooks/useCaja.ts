@@ -334,6 +334,7 @@ export interface GananciaCaja {
   ventasCantidad: number;
   totalVendido: number;
   costoVendido: number;
+  saldoPendienteCobro: number;
   pagosPorMetodo: PagoPorMetodo[];
 }
 
@@ -342,6 +343,7 @@ export interface GananciaCaja {
  * - ganancia: por cada línea vendida, (precioUnitario − precioCompra) × cantidad (sin cambios).
  * - totalVendido: suma de TotalVenta de las ventas activas de la caja.
  * - costoVendido: suma de precioCompra × cantidad de esas ventas.
+ * - saldoPendienteCobro: lo que falta cobrar de ventas fiadas/señadas.
  * - pagosPorMetodo: lo cobrado por cada medio de pago.
  * El backend devuelve solo agregados (sin costos por producto), por eso
  * está disponible para Dueño, Gerente y Empleado. Las ventas anuladas no cuentan.
@@ -364,6 +366,7 @@ export function useGananciaCaja(cajaId: number) {
         ventasCantidad: Number(data?.ventasCantidad ?? data?.VentasCantidad ?? 0),
         totalVendido: Number(data?.totalVendido ?? data?.TotalVendido ?? 0),
         costoVendido: Number(data?.costoVendido ?? data?.CostoVendido ?? 0),
+        saldoPendienteCobro: Number(data?.saldoPendienteCobro ?? data?.SaldoPendienteCobro ?? 0),
         pagosPorMetodo,
       };
     },

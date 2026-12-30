@@ -17,6 +17,8 @@ export interface Venta {
   id: number;
   fecha: string;
   totalVenta: number;
+  totalPagado: number;
+  saldoPendiente: number;
   estado: 'Activa' | 'Anulada';
   idUsuario: number;
   usuarioNombre?: string;

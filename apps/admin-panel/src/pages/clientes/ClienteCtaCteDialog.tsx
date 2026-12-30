@@ -127,7 +127,7 @@ export function ClienteCtaCteDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cuenta Corriente - {cliente?.nombre} {cliente?.apellido}</DialogTitle>
           <DialogDescription>
@@ -142,7 +142,7 @@ export function ClienteCtaCteDialog({
         ) : (
           <div className="space-y-6">
             {/* Saldo Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 gap-4">
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -152,7 +152,7 @@ export function ClienteCtaCteDialog({
                 <CardContent>
                   <div className="flex items-center gap-2">
                     <DollarSign className="h-5 w-5 text-muted-foreground" />
-                    <span className="text-2xl font-bold" data-testid="cta-cte-saldo-pendiente">
+                    <span className="text-2xl font-bold truncate" data-testid="cta-cte-saldo-pendiente">
                       {formatMoney(saldo?.saldoPendiente ?? 0)}
                     </span>
                   </div>
@@ -168,7 +168,7 @@ export function ClienteCtaCteDialog({
                 <CardContent>
                   <div className="flex items-center gap-2">
                     <CreditCard className="h-5 w-5 text-muted-foreground" />
-                    <span className="text-2xl font-bold">
+                    <span className="text-2xl font-bold truncate">
                       {formatMoney(saldo?.totalVentasFiado ?? 0)}
                     </span>
                   </div>
@@ -184,7 +184,7 @@ export function ClienteCtaCteDialog({
                 <CardContent>
                   <div className="flex items-center gap-2">
                     <Wallet className="h-5 w-5 text-muted-foreground" />
-                    <span className="text-2xl font-bold">
+                    <span className="text-2xl font-bold truncate">
                       {formatMoney(saldo?.totalPagado ?? 0)}
                     </span>
                   </div>
@@ -199,7 +199,7 @@ export function ClienteCtaCteDialog({
                 </CardHeader>
                 <CardContent>
                   <div className="flex items-center gap-2">
-                    <span className="text-2xl font-bold" data-testid="cta-cte-limite">
+                    <span className="text-2xl font-bold truncate" data-testid="cta-cte-limite">
                       {limiteLabel}
                     </span>
                   </div>

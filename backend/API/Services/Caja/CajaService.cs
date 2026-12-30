@@ -308,12 +308,17 @@ namespace API.Services.Caja
                 .ThenBy(p => p.MetodoPago)
                 .ToList();
 
+            var totalVendido = ventasActivas.Sum(v => v.TotalVenta);
+            var totalCobrado = pagos.Sum(p => p.Monto);
+            var saldoPendienteCobro = Math.Max(totalVendido - totalCobrado, 0m);
+
             return new GananciaCajaResponse
             {
                 Ganancia = ganancia,
                 VentasCantidad = ventasActivas.Count,
-                TotalVendido = ventasActivas.Sum(v => v.TotalVenta),
+                TotalVendido = totalVendido,
                 CostoVendido = costoVendido,
+                SaldoPendienteCobro = saldoPendienteCobro,
                 PagosPorMetodo = pagosPorMetodo
             };
         }

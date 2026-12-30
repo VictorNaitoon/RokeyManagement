@@ -80,6 +80,8 @@ export function useVentas(options: UseVentasOptions = {}) {
         id: item.id ?? 0,
         fecha: item.fecha ?? new Date().toISOString(),
         totalVenta: item.totalVenta ?? 0,
+        totalPagado: item.totalPagado ?? 0,
+        saldoPendiente: item.saldoPendiente ?? 0,
         estado: item.estado ?? 'Activa',
         idUsuario: item.idUsuario,
         usuarioNombre: item.nombreUsuario ?? '',

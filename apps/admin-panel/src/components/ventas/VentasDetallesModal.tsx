@@ -82,8 +82,11 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
     return labels[num] || 'Desconocido';
   };
 
-  const getEstadoLabel = (estado: string) => {
-    return estado === 'Activa' ? 'Pagado' : 'Anulada';
+  const getEstadoLabel = (venta: Venta) => {
+    const saldoPendiente = venta.saldoPendiente ?? 0;
+    if (venta.estado === 'Anulada') return 'Anulada';
+    if (saldoPendiente > 0.005) return 'Pendiente de pago';
+    return 'Aceptada';
   };
 
   const compartir = async (formato: 'png' | 'pdf') => {
@@ -247,7 +250,7 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
           <div className="mb-2" style={{ color: '#000' }}>
             <span className="font-bold">Estado: </span>
             <span style={{ color: '#000' }}>
-              {getEstadoLabel(venta.estado)}
+              {getEstadoLabel(venta)}
             </span>
           </div>
 
@@ -293,12 +296,20 @@ export function VentasDetallesModal({ open, onOpenChange, venta }: VentasDetalle
 
           <div className="line mb-4" style={{ borderColor: '#000' }} />
 
-          {/* 8. Total: En modal simple "Total: $precio" a la izquierda. En impresión: 3 columnas */}
+          {/* 8. Total: si hay saldo pendiente (fiado) muestra lo pagado (seña), si no el total completo */}
           <div style={{ color: '#000', display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '1.1em', margin: '10px 0' }}>
             <span>Total:</span>
             <span className="only-print"></span>
-            <span>${venta.totalVenta.toFixed(2)}</span>
+            <span>${(venta.saldoPendiente && venta.saldoPendiente > 0.005 ? venta.totalPagado ?? 0 : venta.totalVenta).toFixed(2)}</span>
           </div>
+
+          {venta.saldoPendiente && venta.saldoPendiente > 0.005 && (
+            <div style={{ color: '#000', display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '1em', margin: '5px 0' }}>
+              <span>Saldo pendiente:</span>
+              <span className="only-print"></span>
+              <span style={{ color: '#b45309' }}>${venta.saldoPendiente.toFixed(2)}</span>
+            </div>
+          )}
 
           <div className="line my-4" style={{ borderColor: '#000' }} />
 

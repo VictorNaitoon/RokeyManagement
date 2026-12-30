@@ -154,13 +154,26 @@ export function VentasPage() {
       },
     },
     {
-      accessorKey: 'totalVenta',
+      accessorKey: 'saldoPendiente',
       header: 'Total',
-      cell: ({ getValue }) => {
-        const value = getValue() as number;
+      cell: ({ getValue, row }) => {
+        const venta = row.original as Venta;
+        const saldoPendiente = venta.saldoPendiente ?? 0;
+        const totalVenta = venta.totalVenta ?? 0;
+        const totalPagado = venta.totalPagado ?? 0;
+
+        // Si hay saldo pendiente (venta fiada parcial o seña), mostrar solo lo pagado (seña)
+        if (saldoPendiente > 0.005) {
+          return (
+            <span className="font-medium text-orange-600">
+              ${totalPagado.toFixed(2)} pendiente
+            </span>
+          );
+        }
+        // Ventas pagadas al contado o totalmente saldadas: verde, monto completo
         return (
           <span className="font-medium text-green-600">
-            ${value.toFixed(2)}
+            ${totalVenta.toFixed(2)}
           </span>
         );
       },
@@ -168,13 +181,18 @@ export function VentasPage() {
     {
       accessorKey: 'estado',
       header: 'Estado',
-      cell: ({ getValue }) => {
+      cell: ({ getValue, row }) => {
+        const venta = row.original as Venta;
         const estado = getValue() as string;
-        return estado === 'Anulada' ? (
-          <Badge variant="destructive">Anulada</Badge>
-        ) : (
-          <Badge variant="default">Activa</Badge>
-        );
+        const saldoPendiente = venta.saldoPendiente ?? 0;
+
+        if (estado === 'Anulada') {
+          return <Badge variant="destructive">Anulada</Badge>;
+        }
+        if (saldoPendiente > 0.005) {
+          return <Badge variant="outline">Pendiente de pago</Badge>;
+        }
+        return <Badge variant="default">Aceptada</Badge>;
       },
     },
     {
