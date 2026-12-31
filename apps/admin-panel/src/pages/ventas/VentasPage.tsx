@@ -156,7 +156,7 @@ export function VentasPage() {
     {
       accessorKey: 'saldoPendiente',
       header: 'Total',
-      cell: ({ getValue, row }) => {
+      cell: ({ row }) => {
         const venta = row.original as Venta;
         const saldoPendiente = venta.saldoPendiente ?? 0;
         const totalVenta = venta.totalVenta ?? 0;
