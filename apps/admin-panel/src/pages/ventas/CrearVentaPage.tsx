@@ -38,6 +38,15 @@ const METODOS_PAGO = [
 
 type MetodoPagoForm = CrearVentaFormData['pagos'][number]['metodoPago'];
 
+const METODOS_PAGO_ITEMS: Record<string, string> = Object.fromEntries(
+  METODOS_PAGO.map((metodo) => [metodo.value, metodo.label])
+);
+
+function clienteOptionLabel(cliente: Cliente): string {
+  const nombreCompleto = `${cliente.nombre} ${cliente.apellido ?? ''}`.trim();
+  return cliente.permiteFiado ? `${nombreCompleto} · Fiado` : nombreCompleto;
+}
+
 function StepTitle({ n, icon, title, extra }: { n: string; icon: React.ReactNode; title: string; extra?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between">
@@ -126,9 +135,14 @@ export function CrearVentaPage() {
   const diferenciaOk = totalDetalle > 0 && !estadoCobro.excedeTotal && !estadoCobro.requiereFiado;
   const cantidadItems = detalles.reduce((sum, d) => sum + (Number(d?.cantidad) || 0), 0);
 
-  // Filter productos
+  const categoriaItems: Record<string, string> = { '': 'Todas las categorías' };
+  for (const cat of categorias.filter((c) => c.activo)) {
+    categoriaItems[String(cat.id)] = cat.nombre;
+  }
+
+  // Filter productos — los servicios no manejan stock, siempre se listan
   const filteredProductos = React.useMemo(() => {
-    let result = productos.filter(p => p.activo && p.stockActual > 0);
+    let result = productos.filter(p => p.activo && (p.esServicio || p.stockActual > 0));
 
     if (categoriaFilter) {
       result = result.filter(p => p.idCategoria === categoriaFilter);
@@ -155,9 +169,8 @@ export function CrearVentaPage() {
     if (existingIndex >= 0) {
       // Instead of blocking, increment quantity (better UX)
       const current = Number(detalles[existingIndex]?.cantidad) || 1;
-      const max = producto.stockActual || 99;
-      if (current + 1 > max) {
-        toast.warning(`Stock máximo alcanzado (${max})`);
+      if (!producto.esServicio && current + 1 > producto.stockActual) {
+        toast.warning(`Stock máximo alcanzado (${producto.stockActual})`);
         return;
       }
       setValue(`detalles.${existingIndex}.cantidad`, current + 1, { shouldValidate: true, shouldDirty: true });
@@ -229,6 +242,11 @@ export function CrearVentaPage() {
     [clientes]
   );
 
+  const clienteItems: Record<string, string> = { '': 'Sin cliente (Consumidor Final)' };
+  for (const cliente of clientesDisponibles) {
+    clienteItems[String(cliente.id)] = clienteOptionLabel(cliente);
+  }
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -294,14 +312,14 @@ export function CrearVentaPage() {
                       <div className="min-w-0">
                         <p className="font-medium truncate">{producto?.nombre ?? `Producto #${detalles[index]?.idProducto}`}</p>
                         <p className="text-xs text-muted-foreground">
-                          Stock: {producto?.stockActual ?? '—'}
+                          {producto?.esServicio ? 'Servicio' : `Stock: ${producto?.stockActual ?? '—'}`}
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
                         <Input
                           type="number"
                           min="1"
-                          max={producto?.stockActual || 99}
+                          max={producto && !producto.esServicio ? producto.stockActual : undefined}
                           className="h-9 text-center"
                           aria-label="Cantidad"
                           value={detalles[index]?.cantidad ?? 0}
@@ -362,6 +380,7 @@ export function CrearVentaPage() {
                 onChange={(e) => setSearchProducto(e.target.value)}
               />
               <Select
+                items={categoriaItems}
                 value={categoriaFilter ? String(categoriaFilter) : ''}
                 onValueChange={(value) => setCategoriaFilter(value ? Number(value) : null)}
               >
@@ -400,7 +419,7 @@ export function CrearVentaPage() {
                         <div className="flex-1 min-w-0">
                           <p className="font-medium truncate">{producto.nombre}</p>
                           <p className="text-xs text-muted-foreground">
-                            Stock: {producto.stockActual} • <span className="font-semibold text-foreground">${producto.precioVenta.toFixed(2)}</span>
+                            {producto.esServicio ? 'Servicio' : `Stock: ${producto.stockActual}`} • <span className="font-semibold text-foreground">${producto.precioVenta.toFixed(2)}</span>
                             {yaAgregado ? ' • en la venta ✓' : ''}
                           </p>
                         </div>
@@ -460,6 +479,7 @@ export function CrearVentaPage() {
                   Cliente
                 </label>
                 <Select
+                  items={clienteItems}
                   value={idClienteSeleccionado ? String(idClienteSeleccionado) : ''}
                   onValueChange={(value) =>
                     setValue('idCliente', value ? Number(value) : undefined, {
@@ -475,8 +495,7 @@ export function CrearVentaPage() {
                     <SelectItem value="">Sin cliente (Consumidor Final)</SelectItem>
                     {clientesDisponibles.map((cliente) => (
                       <SelectItem key={cliente.id} value={String(cliente.id)}>
-                        {cliente.nombre} {cliente.apellido}
-                        {cliente.permiteFiado ? ' · Fiado' : ''}
+                        {clienteOptionLabel(cliente)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -491,6 +510,7 @@ export function CrearVentaPage() {
               {pagoFields.map((field, index) => (
                 <div key={field.id} className="flex items-center gap-2 p-2 bg-muted/40 border rounded-lg">
                   <Select
+                    items={METODOS_PAGO_ITEMS}
                     value={pagos[index]?.metodoPago || 'Efectivo'}
                     onValueChange={(value) => setValue(`pagos.${index}.metodoPago`, value as MetodoPagoForm, { shouldValidate: true, shouldDirty: true })}
                   >

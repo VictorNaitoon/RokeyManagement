@@ -42,6 +42,10 @@ const METODOS_PAGO: { value: MetodoPagoVenta; label: string }[] = [
   { value: 'MercadoPago', label: 'Mercado Pago' },
 ];
 
+const METODOS_PAGO_ITEMS: Record<string, string> = Object.fromEntries(
+  METODOS_PAGO.map((metodo) => [metodo.value, metodo.label])
+);
+
 const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 
 function extractErrorMessage(error: unknown): string {
@@ -243,6 +247,7 @@ export function ClienteCtaCteDialog({
                         <div className="space-y-2 border-t pt-3">
                           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
                             <Select
+                              items={METODOS_PAGO_ITEMS}
                               value={metodoPago}
                               onValueChange={(value) => setMetodoPago(value as MetodoPagoVenta)}
                             >

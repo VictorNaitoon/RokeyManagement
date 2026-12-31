@@ -30,6 +30,7 @@ export default defineConfig({
       'src/tests/cierreCajaDetalle.test.tsx',
       'src/tests/ventaFiadoSchema.test.ts',
       'src/tests/posFiado.test.tsx',
+      'src/tests/posServiciosSelects.test.tsx',
       'src/tests/useRegistrarPagoVenta.test.tsx',
       'src/tests/clienteCtaCteFiado.test.tsx',
     ],

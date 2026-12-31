@@ -20,6 +20,12 @@ const intToTipoLabel: Record<number, string> = {
   2: 'Ambos',
 };
 
+const TIPO_NEGOCIO_ITEMS: Record<string, string> = {
+  '0': 'Cerrajería',
+  '1': 'Ferretería',
+  '2': 'Ambos',
+};
+
 export function SettingsPage() {
   const user = authStore((s) => s.user);
   const rol = user?.rol ?? 'Empleado';
@@ -277,7 +283,7 @@ function NegocioTab({ isDueño }: { isDueño: boolean }) {
           </div>
           <div className="space-y-2">
             <Label>Tipo de negocio</Label>
-            <Select value={String(form.tipo)} onValueChange={(v) => setForm({ ...form, tipo: Number(v) })} disabled={!isDueño}>
+            <Select items={TIPO_NEGOCIO_ITEMS} value={String(form.tipo)} onValueChange={(v) => setForm({ ...form, tipo: Number(v) })} disabled={!isDueño}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="0">Cerrajería</SelectItem>
