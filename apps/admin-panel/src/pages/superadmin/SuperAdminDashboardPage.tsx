@@ -10,6 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSuperAdminTenants, useSuperAdminMetrics, useSuperAdminPlanes, useCreateTenant, useUpdateTenantEstado, type CreateTenantRequest } from '@/hooks/useSuperAdmin';
 import { toast } from 'sonner';
 
+const TIPO_NEGOCIO_ITEMS: Record<string, string> = {
+  '0': 'Cerrajería',
+  '1': 'Ferretería',
+  '2': 'Ambos',
+};
+
 export function SuperAdminDashboardPage() {
   const { data: tenants, isLoading: tenantsLoading } = useSuperAdminTenants();
   const { data: metrics } = useSuperAdminMetrics();
@@ -43,6 +49,13 @@ export function SuperAdminDashboardPage() {
   // sync planes default
   const planesList = planes ?? [];
   const defaultPlanId = planesList[0]?.id ?? 1;
+
+  const planItems: Record<string, string> =
+    planesList.length === 0
+      ? { '1': 'Plan 1 (defecto)' }
+      : Object.fromEntries(
+          planesList.map((p) => [String(p.id), `${p.nombre} — $${p.precioMensual}/mes`])
+        );
 
   const filtered = useMemo(() => {
     if (!tenants) return [];
@@ -196,7 +209,7 @@ export function SuperAdminDashboardPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2"><Label>CUIT *</Label><Input value={form.cuit} onChange={(e) => setForm({ ...form, cuit: e.target.value })} placeholder="30-..." /></div>
               <div className="space-y-2"><Label>Tipo</Label>
-                <Select value={String(form.tipo)} onValueChange={(v) => { if (v) setForm({ ...form, tipo: Number(v) }); }}>
+                <Select items={TIPO_NEGOCIO_ITEMS} value={String(form.tipo)} onValueChange={(v) => { if (v) setForm({ ...form, tipo: Number(v) }); }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="0">Cerrajería</SelectItem><SelectItem value="1">Ferretería</SelectItem><SelectItem value="2">Ambos</SelectItem></SelectContent>
                 </Select>
@@ -211,7 +224,7 @@ export function SuperAdminDashboardPage() {
             <p className="text-xs font-semibold text-[#6A4B9F] uppercase pt-2 border-t">Plan y suscripción</p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2"><Label>Plan *</Label>
-                <Select value={String(form.idPlan)} onValueChange={(v) => { if (v) setForm({ ...form, idPlan: Number(v) }); }}>
+                <Select items={planItems} value={String(form.idPlan)} onValueChange={(v) => { if (v) setForm({ ...form, idPlan: Number(v) }); }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{planesList.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre} — ${p.precioMensual}/mes</SelectItem>)}{planesList.length===0 && <SelectItem value="1">Plan 1 (defecto)</SelectItem>}</SelectContent>
                 </Select>

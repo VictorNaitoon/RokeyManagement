@@ -55,6 +55,9 @@ export function ProductoForm({
   const { data: categoriasData, isLoading: loadingCategorias } = useCategorias();
   
   const categorias = categoriasData?.categorias ?? [];
+  const categoriaItems: Record<string, string> = Object.fromEntries(
+    categorias.map((cat) => [String(cat.id), cat.nombre])
+  );
 
   const {
     register,
@@ -244,6 +247,7 @@ export function ProductoForm({
           <div className="space-y-2">
             <Label htmlFor="idCategoria">Categoría *</Label>
             <Select
+              items={categoriaItems}
               value={watchIdCategoria ? String(watchIdCategoria) : ''}
               onValueChange={(value) => setValue('idCategoria', Number(value), { shouldValidate: true })}
               disabled={loadingCategorias}
