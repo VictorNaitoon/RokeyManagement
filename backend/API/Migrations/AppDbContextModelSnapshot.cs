@@ -997,7 +997,10 @@ namespace API.Migrations
                         .IsUnique()
                         .HasFilter("[CodigoBusqueda] IS NOT NULL");
 
-                    b.ToTable("producto");
+                    b.ToTable("producto", t =>
+                        {
+                            t.HasCheckConstraint("CK_producto_stock_no_negativo", "\"StockActual\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("API.Models.Proveedor", b =>

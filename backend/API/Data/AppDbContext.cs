@@ -192,6 +192,11 @@ namespace API.Data
                 .HasForeignKey(p => p.IdCategoria)
                 .OnDelete(DeleteBehavior.Restrict); // No borrar el producto si la categoría es borrada, para mantener el historial de productos de esa categoría.
 
+            // Red de seguridad: el stock nunca puede quedar negativo. Las operaciones ya usan
+            // UPDATE condicionales atómicos; el CHECK protege ante cualquier escritura futura.
+            modelBuilder.Entity<Producto>()
+                .ToTable(t => t.HasCheckConstraint("CK_producto_stock_no_negativo", "\"StockActual\" >= 0"));
+
             // Índice único para CodigoBusqueda por negocio
             modelBuilder.Entity<Producto>()
                 .HasIndex(p => new { p.CodigoBusqueda, p.Id_negocio })

@@ -103,7 +103,10 @@ namespace API.Services.Productos
 
         public async Task<ProductoResponse?> GetByIdAsync(int id)
         {
+            // AsNoTracking: devuelve el stock real de la base y no la copia trackeada (que puede
+            // quedar vieja tras un UPDATE atómico).
             var producto = await _context.Productos
+                .AsNoTracking()
                 .Where(p => p.Id == id && p.Id_negocio == _currentUser.NegocioId)
                 .Include(p => p.Categoria)
                 .FirstOrDefaultAsync();
@@ -269,33 +272,19 @@ namespace API.Services.Productos
             
             producto.PrecioVenta = request.PrecioVenta;
 
-            // Bug A: Dueño can edit StockActual directly via PUT with audit (Gerente blocked at controller)
-            if (producto.StockActual != request.StockActual)
+            // Bug A: Dueño can edit StockActual directly via PUT with audit (Gerente blocked at controller).
+            // El stock NO se muta en la entidad trackeada: se aplica con UPDATE condicional
+            // (WHERE StockActual = stockAnterior) en la misma transacción que el resto de la
+            // edición, para no pisar ventas/compras concurrentes.
+            var stockAnterior = producto.StockActual;
+            var stockCambia = stockAnterior != request.StockActual;
+            if (stockCambia)
             {
                 if (!_currentUser.IsAdmin)
                     throw new DomainException("No se puede modificar StockActual directamente. Use POST {id}/ajuste-stock con motivo.");
 
                 if (request.StockActual < 0)
                     throw new DomainException("El stock no puede ser negativo");
-
-                var stockAnterior = producto.StockActual;
-                var stockNuevo = request.StockActual;
-                var delta = stockNuevo - stockAnterior;
-
-                var movimiento = new MovimientoStock
-                {
-                    IdProducto = producto.Id,
-                    IdUsuario = _currentUser.UserId,
-                    Id_negocio = _currentUser.NegocioId,
-                    FechaMovimiento = DateTime.UtcNow,
-                    Cantidad = delta,
-                    TipoMovimiento = Models.Enums.TipoMovimiento.AjusteManual,
-                    StockAnterior = stockAnterior,
-                    StockNuevo = stockNuevo,
-                    Motivo = "Edicion directa Dueno (PUT)"
-                };
-                _context.MovimientosStock.Add(movimiento);
-                producto.StockActual = stockNuevo;
             }
 
             producto.StockMinimo = request.StockMinimo;
@@ -307,7 +296,47 @@ namespace API.Services.Productos
             // Assign modifier user
             producto.IdUsuarioModificador = _currentUser.UserId;
 
-            await _context.SaveChangesAsync();
+            if (stockCambia)
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    var aplicado = await StockAtomico.FijarSiSinCambiosAsync(
+                        _context, _currentUser.NegocioId, producto.Id, stockAnterior, request.StockActual);
+
+                    if (!aplicado)
+                    {
+                        throw new DomainException("El stock cambió mientras se editaba el producto. Recargá el producto y volvé a intentar.");
+                    }
+
+                    _context.MovimientosStock.Add(new MovimientoStock
+                    {
+                        IdProducto = producto.Id,
+                        IdUsuario = _currentUser.UserId,
+                        Id_negocio = _currentUser.NegocioId,
+                        FechaMovimiento = DateTime.UtcNow,
+                        Cantidad = request.StockActual - stockAnterior,
+                        TipoMovimiento = Models.Enums.TipoMovimiento.AjusteManual,
+                        StockAnterior = stockAnterior,
+                        StockNuevo = request.StockActual,
+                        Motivo = "Edicion directa Dueno (PUT)"
+                    });
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                }
+                catch
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            var stockActualFinal = stockCambia ? request.StockActual : producto.StockActual;
 
             // Registrar auditoría — no debe convertir producto guardado en 500
             await SafeAuditoriaAsync(
@@ -322,7 +351,7 @@ namespace API.Services.Productos
                     producto.Descripcion,
                     producto.PrecioCompra,
                     producto.PrecioVenta,
-                    producto.StockActual,
+                    StockActual = stockActualFinal,
                     producto.StockMinimo,
                     producto.IdCategoria,
                     producto.Activo,
@@ -532,19 +561,13 @@ namespace API.Services.Productos
         /// </summary>
         public async Task<ProductoResponse?> AjustarStockAsync(int id, AjusteStockRequest request, CancellationToken ct = default)
         {
-            // Tenant-isolated load — Id_negocio from JWT, never from body
-            var producto = await _context.Productos
-                .FirstOrDefaultAsync(p => p.Id == id && p.Id_negocio == _currentUser.NegocioId, ct);
+            // Tenant-isolated existence check — Id_negocio from JWT, never from body
+            var existe = await _context.Productos
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == id && p.Id_negocio == _currentUser.NegocioId, ct);
 
-            if (producto == null)
+            if (!existe)
                 throw new NotFoundException("Producto", id);
-
-            var stockAnterior = producto.StockActual;
-            var stockNuevo = stockAnterior + request.CantidadDelta;
-
-            // 422 — no mutation, no MovimientoStock, no SaveChanges
-            if (stockNuevo < 0)
-                throw new StockInsuficienteException(stockAnterior, request.CantidadDelta, stockNuevo);
 
             // Motivo trimmed 5..500 (validated by FluentValidation Delta!=0 + Motivo length; trim here for persistence)
             var motivoTrimmed = (request.Motivo ?? string.Empty).Trim();
@@ -553,32 +576,42 @@ namespace API.Services.Productos
 
             try
             {
-                // Insert-only MovimientoStock AjusteManual (AGENTS 4.16 insert-only)
-                var movimientoStock = new MovimientoStock
+                // UPDATE condicional atómico: StockActual + delta >= 0. Si no se cumple,
+                // 0 filas → 422 sin mutar stock ni registrar MovimientoStock.
+                var afectadas = await StockAtomico.AjustarAsync(
+                    _context, _currentUser.NegocioId, id, request.CantidadDelta, _currentUser.UserId, ct);
+
+                if (afectadas == 0)
                 {
-                    IdProducto = producto.Id,
+                    var stockActual = await StockAtomico.ObtenerStockAsync(
+                        _context, _currentUser.NegocioId, id, ct) ?? 0;
+                    throw new StockInsuficienteException(stockActual, request.CantidadDelta, stockActual + request.CantidadDelta);
+                }
+
+                var stockNuevo = await StockAtomico.ObtenerStockAsync(
+                    _context, _currentUser.NegocioId, id, ct) ?? 0;
+
+                // Insert-only MovimientoStock AjusteManual (AGENTS 4.16 insert-only) con los
+                // valores reales releídos dentro de la transacción.
+                _context.MovimientosStock.Add(new MovimientoStock
+                {
+                    IdProducto = id,
                     IdUsuario = _currentUser.UserId,
                     Id_negocio = _currentUser.NegocioId,
                     FechaMovimiento = DateTime.UtcNow,
                     Cantidad = request.CantidadDelta,
                     TipoMovimiento = Models.Enums.TipoMovimiento.AjusteManual,
-                    StockAnterior = stockAnterior,
+                    StockAnterior = stockNuevo - request.CantidadDelta,
                     StockNuevo = stockNuevo,
                     Motivo = motivoTrimmed
-                };
-
-                _context.MovimientosStock.Add(movimientoStock);
-
-                // Update stock + audit user
-                producto.StockActual = stockNuevo;
-                producto.IdUsuarioModificador = _currentUser.UserId;
+                });
 
                 await _context.SaveChangesAsync(ct);
 
                 await dbTransaction.CommitAsync(ct);
 
                 // Return updated ProductoResponse with gated PrecioCompra (Dueño||Gerente vs Empleado)
-                var updated = await GetByIdAsync(producto.Id);
+                var updated = await GetByIdAsync(id);
                 return updated ?? throw new NotFoundException("Producto", id);
             }
             catch

@@ -123,9 +123,11 @@ namespace API.Services.Compras
                 throw new InvalidOperationException("El proveedor no existe o no pertenece a este negocio");
             }
 
-            // 3. Validar que todos los productos existen y pertenecen al mismo negocio
+            // 3. Validar que todos los productos existen y pertenecen al mismo negocio.
+            //    AsNoTracking: el stock se muta solo con UPDATE atómico.
             var productoIds = request.Detalles.Select(d => d.IdProducto).Distinct().ToList();
             var productos = await _context.Productos
+                .AsNoTracking()
                 .Where(p => productoIds.Contains(p.Id) && p.Id_negocio == _currentUser.NegocioId && p.Activo)
                 .ToDictionaryAsync(p => p.Id);
 
@@ -133,6 +135,11 @@ namespace API.Services.Compras
             {
                 throw new InvalidOperationException("Uno o más productos no existen, no pertenecen al negocio o están inactivos");
             }
+
+            // 3.5. Agregar cantidades por producto (puede venir repetido en Detalles)
+            var cantidadesPorProducto = request.Detalles
+                .GroupBy(d => d.IdProducto)
+                .ToDictionary(g => g.Key, g => g.Sum(d => d.Cantidad));
 
             // 4. Calcular total de la compra
             var totalGasto = request.Detalles.Sum(d => d.Cantidad * d.PrecioUnitario);
@@ -156,40 +163,41 @@ namespace API.Services.Compras
                 _context.Compras.Add(compra);
                 await _context.SaveChangesAsync();
 
-                // 7. Crear detalles de compra y actualizar stock
+                // 7. Crear detalles de compra (una línea por ítem)
                 foreach (var detalle in request.Detalles)
                 {
-                    var detalleCompra = new DetalleCompra
+                    _context.DetallesCompra.Add(new DetalleCompra
                     {
                         IdCompra = compra.Id,
                         IdProducto = detalle.IdProducto,
                         Cantidad = detalle.Cantidad,
                         PrecioUnitario = detalle.PrecioUnitario
-                    };
+                    });
+                }
 
-                    _context.DetallesCompra.Add(detalleCompra);
+                // 8. Sumar stock con UPDATE relativo atómico por producto (agregado y en orden
+                //    de Id anti-deadlock) y un MovimientoStock por producto con los valores
+                //    reales releídos dentro de la transacción.
+                foreach (var (productoId, cantidad) in cantidadesPorProducto.OrderBy(kv => kv.Key))
+                {
+                    await StockAtomico.SumarAsync(_context, _currentUser.NegocioId, productoId, cantidad);
 
-                    // 8. Actualizar stock del producto (incrementar)
-                    var producto = productos[detalle.IdProducto];
-                    var stockAnterior = producto.StockActual;
-                    producto.StockActual += detalle.Cantidad;
+                    var stockNuevo = await StockAtomico.ObtenerStockAsync(
+                        _context, _currentUser.NegocioId, productoId) ?? 0;
 
-                    // 9. Crear MovimientoStock tipo CompraEntrada
-                    var movimientoStock = new MovimientoStock
+                    _context.MovimientosStock.Add(new MovimientoStock
                     {
                         Id_negocio = _currentUser.NegocioId,
-                        IdProducto = producto.Id,
+                        IdProducto = productoId,
                         IdUsuario = _currentUser.UserId,
                         IdCompra = compra.Id,
                         FechaMovimiento = DateTime.UtcNow,
-                        Cantidad = detalle.Cantidad,
+                        Cantidad = cantidad,
                         TipoMovimiento = Enums.TipoMovimiento.CompraEntrada,
-                        StockAnterior = stockAnterior,
-                        StockNuevo = producto.StockActual,
+                        StockAnterior = stockNuevo - cantidad,
+                        StockNuevo = stockNuevo,
                         Motivo = $"Compra #{compra.Id}"
-                    };
-
-                    _context.MovimientosStock.Add(movimientoStock);
+                    });
                 }
 
                 await _context.SaveChangesAsync();
@@ -274,31 +282,44 @@ namespace API.Services.Compras
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                // 5. Revertir stock de cada detalle (decrementar)
-                foreach (var detalle in compra.DetallesCompra)
+                // 5. Descontar stock con UPDATE condicional atómico por producto (agregado y
+                //    en orden de Id anti-deadlock). Si el stock no alcanza, se revierte todo:
+                //    la compra no se anula, no se mueve caja y no hay MovimientoStock.
+                var cantidadesPorProducto = compra.DetallesCompra
+                    .Where(d => d.Producto != null)
+                    .GroupBy(d => d.IdProducto)
+                    .ToDictionary(g => g.Key, g => g.Sum(d => d.Cantidad));
+
+                foreach (var (productoId, cantidad) in cantidadesPorProducto.OrderBy(kv => kv.Key))
                 {
-                    if (detalle.Producto != null)
+                    var descontado = await StockAtomico.DescontarAsync(
+                        _context, _currentUser.NegocioId, productoId, cantidad);
+
+                    if (!descontado)
                     {
-                        var stockAnterior = detalle.Producto.StockActual;
-                        detalle.Producto.StockActual -= detalle.Cantidad;
-
-                        // 5. Crear MovimientoStock tipo CompraAnulacion
-                        var movimientoStock = new MovimientoStock
-                        {
-                            Id_negocio = _currentUser.NegocioId,
-                            IdProducto = detalle.Producto.Id,
-                            IdUsuario = _currentUser.UserId,
-                            IdCompra = compra.Id,
-                            FechaMovimiento = DateTime.UtcNow,
-                            Cantidad = -detalle.Cantidad, // Negativo para indicar reversión
-                            TipoMovimiento = Enums.TipoMovimiento.CompraAnulacion,
-                            StockAnterior = stockAnterior,
-                            StockNuevo = detalle.Producto.StockActual,
-                            Motivo = $"Anulación Compra #{compra.Id}"
-                        };
-
-                        _context.MovimientosStock.Add(movimientoStock);
+                        var producto = compra.DetallesCompra.First(d => d.IdProducto == productoId).Producto!;
+                        var stockActual = await StockAtomico.ObtenerStockAsync(
+                            _context, _currentUser.NegocioId, productoId) ?? 0;
+                        throw new InvalidOperationException(
+                            $"Stock insuficiente para el producto: {producto.Nombre}. Stock actual: {stockActual}");
                     }
+
+                    var stockNuevo = await StockAtomico.ObtenerStockAsync(
+                        _context, _currentUser.NegocioId, productoId) ?? 0;
+
+                    _context.MovimientosStock.Add(new MovimientoStock
+                    {
+                        Id_negocio = _currentUser.NegocioId,
+                        IdProducto = productoId,
+                        IdUsuario = _currentUser.UserId,
+                        IdCompra = compra.Id,
+                        FechaMovimiento = DateTime.UtcNow,
+                        Cantidad = -cantidad, // Negativo para indicar reversión
+                        TipoMovimiento = Enums.TipoMovimiento.CompraAnulacion,
+                        StockAnterior = stockNuevo + cantidad,
+                        StockNuevo = stockNuevo,
+                        Motivo = $"Anulación Compra #{compra.Id}"
+                    });
                 }
 
                 // 7. Marcar compra como anulada
