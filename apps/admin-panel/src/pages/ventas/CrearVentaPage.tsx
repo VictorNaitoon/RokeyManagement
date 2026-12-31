@@ -135,6 +135,16 @@ export function CrearVentaPage() {
   const diferenciaOk = totalDetalle > 0 && !estadoCobro.excedeTotal && !estadoCobro.requiereFiado;
   const cantidadItems = detalles.reduce((sum, d) => sum + (Number(d?.cantidad) || 0), 0);
 
+  // Un producto (no servicio) no puede venderse por encima de su stock actual.
+  const haySobreStock = React.useMemo(
+    () =>
+      detalles.some((d) => {
+        const producto = productos.find((p) => p.id === d?.idProducto);
+        return !!producto && !producto.esServicio && (Number(d?.cantidad) || 0) > producto.stockActual;
+      }),
+    [detalles, productos]
+  );
+
   const categoriaItems: Record<string, string> = { '': 'Todas las categorías' };
   for (const cat of categorias.filter((c) => c.activo)) {
     categoriaItems[String(cat.id)] = cat.nombre;
@@ -170,7 +180,7 @@ export function CrearVentaPage() {
       // Instead of blocking, increment quantity (better UX)
       const current = Number(detalles[existingIndex]?.cantidad) || 1;
       if (!producto.esServicio && current + 1 > producto.stockActual) {
-        toast.warning(`Stock máximo alcanzado (${producto.stockActual})`);
+        toast.warning(`No queda más stock de ${producto.nombre} (stock actual: ${producto.stockActual})`);
         return;
       }
       setValue(`detalles.${existingIndex}.cantidad`, current + 1, { shouldValidate: true, shouldDirty: true });
@@ -225,7 +235,7 @@ export function CrearVentaPage() {
   const handleFormSubmit = async (data: CrearVentaFormData) => {
     // Fiado eligibility is not part of the Zod schema (it depends on the
     // selected client); block the submit here with the UI guidance shown.
-    if (!estadoCobro.cobroValido) return;
+    if (!estadoCobro.cobroValido || haySobreStock) return;
     try {
       await createMutation.mutateAsync(data);
       navigate('/ventas');
@@ -303,7 +313,10 @@ export function CrearVentaPage() {
               <div className="space-y-2">
                 {detalleFields.map((field, index) => {
                   const producto = productos.find(p => p.id === detalles[index]?.idProducto);
-                  const subtotal = (Number(detalles[index]?.cantidad) || 0) * (Number(detalles[index]?.precioUnitario) || 0);
+                  const cantidad = Number(detalles[index]?.cantidad) || 0;
+                  const subtotal = cantidad * (Number(detalles[index]?.precioUnitario) || 0);
+                  const stockDisponible = producto && !producto.esServicio ? producto.stockActual : null;
+                  const excedeStock = stockDisponible !== null && cantidad > stockDisponible;
                   return (
                     <div
                       key={field.id}
@@ -315,16 +328,28 @@ export function CrearVentaPage() {
                           {producto?.esServicio ? 'Servicio' : `Stock: ${producto?.stockActual ?? '—'}`}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-col items-center gap-1">
                         <Input
                           type="number"
                           min="1"
                           max={producto && !producto.esServicio ? producto.stockActual : undefined}
                           className="h-9 text-center"
                           aria-label="Cantidad"
+                          aria-invalid={excedeStock ? true : undefined}
+                          aria-describedby={excedeStock ? `stock-error-${field.id}` : undefined}
                           value={detalles[index]?.cantidad ?? 0}
                           onChange={(e) => handleUpdateCantidad(index, parseInt(e.target.value) || 1)}
                         />
+                        {excedeStock && (
+                          <p
+                            id={`stock-error-${field.id}`}
+                            data-testid="pos-stock-error"
+                            role="alert"
+                            className="text-[11px] leading-tight text-destructive text-center"
+                          >
+                            No hay stock suficiente (disponible: {stockDisponible})
+                          </p>
+                        )}
                       </div>
                       <Input
                         type="number"
@@ -610,7 +635,7 @@ export function CrearVentaPage() {
               <Button
                 type="submit"
                 className="flex-1 bg-green-600 hover:bg-green-700"
-                disabled={createMutation.isPending || totalDetalle === 0 || !estadoCobro.cobroValido}
+                disabled={createMutation.isPending || totalDetalle === 0 || !estadoCobro.cobroValido || haySobreStock}
               >
                 {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Registrar Venta
