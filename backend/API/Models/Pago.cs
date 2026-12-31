@@ -26,5 +26,21 @@ namespace API.Models
         /// </summary>
         [Column(TypeName = "decimal(18,2)")]
         public decimal Monto { get; set; }
+        /// <summary>
+        /// Fecha efectiva en que se cobró el pago. Null en pagos legacy (se usa Venta.FechaVenta como fallback).
+        /// </summary>
+        public DateTime? FechaPago { get; set; }
+        /// <summary>
+        /// Usuario que registró el cobro. Null en pagos legacy.
+        /// </summary>
+        public int? IdUsuario { get; set; }
+        [ForeignKey("IdUsuario")]
+        public virtual Usuario? Usuario { get; set; }
+        /// <summary>
+        /// Caja en la que se cobró el pago. Null en pagos legacy (se atribuye a la caja de la venta).
+        /// </summary>
+        public int? IdCaja { get; set; }
+        [ForeignKey("IdCaja")]
+        public virtual Caja? Caja { get; set; }
     }
 }

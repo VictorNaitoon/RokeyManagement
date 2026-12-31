@@ -57,6 +57,7 @@ const GANANCIA = {
   ventasCantidad: 2,
   totalVendido: 480,
   costoVendido: 250,
+  saldoPendienteCobro: 0,
   pagosPorMetodo: [
     { metodoPago: 'TarjetaCredito', monto: 250 },
     { metodoPago: 'Efectivo', monto: 230 },
@@ -129,6 +130,7 @@ describe('CajaPage — detalle del cierre de caja', () => {
     const totalVendido = container.querySelector('[data-testid="cierre-total-vendido"]');
     const costoVendido = container.querySelector('[data-testid="cierre-costo-vendido"]');
     const pagos = container.querySelector('[data-testid="cierre-pagos-metodo"]');
+    const saldoPendiente = container.querySelector('[data-testid="cierre-saldo-pendiente"]');
 
     expect(totalVendido?.textContent).toBe(formatArs(480));
     expect(costoVendido?.textContent).toBe(formatArs(250));
@@ -136,6 +138,7 @@ describe('CajaPage — detalle del cierre de caja', () => {
     expect(pagos?.textContent).toContain(formatArs(230));
     expect(pagos?.textContent).toContain('Tarjeta de Crédito');
     expect(pagos?.textContent).toContain(formatArs(250));
+    expect(saldoPendiente?.textContent).toBe(formatArs(0));
 
     const montoEsperado = [...container.querySelectorAll('p')].find((p) =>
       p.textContent?.includes('Monto esperado')

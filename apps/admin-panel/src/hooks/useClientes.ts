@@ -128,9 +128,10 @@ export function useClienteVentas(id: number | null, page = 1, pageSize = 10) {
     queryKey: ['cliente', id, 'ventas', page, pageSize],
     queryFn: async () => {
       if (!id) return null;
-      const response = await api.get(`/api/v1/clientes/${id}/ventas`, {
-        params: { page, pageSize },
-      });
+      const response = await api.get<{ items?: any[]; totalCount?: number }>(
+        `/api/v1/clientes/${id}/ventas`,
+        { params: { page, pageSize } }
+      );
       // Transform PascalCase to camelCase
       const items = (response.data.items || []).map((item: any) => ({
         id: item.id ?? 0,
@@ -138,6 +139,9 @@ export function useClienteVentas(id: number | null, page = 1, pageSize = 10) {
         total: item.totalVenta ?? 0,
         estado: item.estado ?? 'Activa',
         cantidadItems: item.cantidadItems ?? 0,
+        metodosPago: item.metodosPago ?? [],
+        totalPagado: item.totalPagado ?? 0,
+        saldoPendiente: item.saldoPendiente ?? 0,
       }));
       return {
         ventas: items,

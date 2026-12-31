@@ -11,7 +11,13 @@ const detalleVentaSchema = z.object({
   precioUnitario: z.number().positive('El precio debe ser mayor a cero'),
 });
 
-const metodoPagoEnum = z.enum(['Efectivo', 'TarjetaCredito', 'TarjetaDebito', 'Transferencia']);
+const metodoPagoEnum = z.enum([
+  'Efectivo',
+  'TarjetaCredito',
+  'TarjetaDebito',
+  'Transferencia',
+  'MercadoPago',
+]);
 
 const pagoVentaSchema = z.object({
   metodoPago: metodoPagoEnum,
@@ -22,22 +28,20 @@ export const crearVentaSchema = z.object({
   idCliente: z.number().int().positive().optional().nullable(),
   detalles: z.array(detalleVentaSchema)
     .min(1, 'Debe agregar al menos un producto a la venta'),
-  pagos: z.array(pagoVentaSchema)
-    .min(1, 'Debe registrar al menos un método de pago'),
+  // La lista puede estar vacía: venta 100% fiada (la elegibilidad se valida en la UI).
+  pagos: z.array(pagoVentaSchema),
 }).refine(
   (data) => {
-    // Calculate total from details
     const totalDetalle = data.detalles.reduce(
       (sum, d) => sum + d.cantidad * d.precioUnitario,
       0
     );
-    // Calculate total from payments
     const totalPagos = data.pagos.reduce((sum, p) => sum + p.monto, 0);
-    // They must match
-    return Math.abs(totalDetalle - totalPagos) < 0.01;
+    // La suma de pagos no puede superar el total; el saldo restante puede quedar a fiado.
+    return totalPagos - totalDetalle <= 0.005;
   },
   {
-    message: 'La suma de pagos debe coincidir con el total de la venta',
+    message: 'La suma de pagos no puede superar el total de la venta',
     path: ['pagos'],
   }
 );

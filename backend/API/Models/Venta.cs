@@ -53,6 +53,13 @@ namespace API.Models
         [ForeignKey("IdUsuarioModificador")]
         public virtual Usuario? UsuarioModificador { get; set; }
 
+        /// <summary>
+        /// Caja en la que se devengó la venta. Null en ventas legacy (se atribuye por el movimiento "Venta #{id}").
+        /// </summary>
+        public int? IdCaja { get; set; }
+        [ForeignKey("IdCaja")]
+        public virtual Caja? Caja { get; set; }
+
         //Relaciones y listas
         /// <summary>
         /// Es el listado de los detalles de la venta, es decir, los productos que se vendieron en esta venta.

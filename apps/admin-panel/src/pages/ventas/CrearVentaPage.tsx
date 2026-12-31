@@ -22,7 +22,9 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { crearVentaSchema, type CrearVentaFormData } from '@/lib/schemas/venta.schema';
-import { useProductos, useCreateVenta, useCategorias } from '@/hooks';
+import { evaluarCobroVenta, esClienteHabilitadoFiado } from '@/lib/ventas/fiado';
+import { useProductos, useCreateVenta, useCategorias, useClientes } from '@/hooks';
+import type { Cliente } from '@/types';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -31,7 +33,10 @@ const METODOS_PAGO = [
   { value: 'TarjetaCredito', label: 'Tarjeta de Crédito' },
   { value: 'TarjetaDebito', label: 'Tarjeta de Débito' },
   { value: 'Transferencia', label: 'Transferencia' },
+  { value: 'MercadoPago', label: 'Mercado Pago' },
 ] as const;
+
+type MetodoPagoForm = CrearVentaFormData['pagos'][number]['metodoPago'];
 
 function StepTitle({ n, icon, title, extra }: { n: string; icon: React.ReactNode; title: string; extra?: React.ReactNode }) {
   return (
@@ -51,6 +56,7 @@ export function CrearVentaPage() {
   // Queries
   const { data: productosData, isLoading: loadingProductos } = useProductos();
   const { data: categoriasData, isLoading: loadingCategorias } = useCategorias();
+  const { data: clientesData } = useClientes();
 
   // Mutations
   const createMutation = useCreateVenta();
@@ -58,6 +64,7 @@ export function CrearVentaPage() {
   // Data
   const productos = productosData?.productos ?? [];
   const categorias = categoriasData?.categorias ?? [];
+  const clientes: Cliente[] = clientesData ?? [];
 
   // Form
   const {
@@ -94,6 +101,7 @@ export function CrearVentaPage() {
   // would not update when adding a product from "Productos Seleccionados".
   const detalles = useWatch({ control, name: 'detalles' }) ?? [];
   const pagos = useWatch({ control, name: 'pagos' }) ?? [];
+  const idClienteSeleccionado = useWatch({ control, name: 'idCliente' });
 
   const totalDetalle = React.useMemo(() => {
     return detalles.reduce((sum, d) => sum + (Number(d?.cantidad) || 0) * (Number(d?.precioUnitario) || 0), 0);
@@ -103,8 +111,19 @@ export function CrearVentaPage() {
     return pagos.reduce((sum, p) => sum + (Number(p?.monto) || 0), 0);
   }, [pagos]);
 
+  const clienteSeleccionado = React.useMemo(
+    () => clientes.find((c) => c.id === idClienteSeleccionado) ?? null,
+    [clientes, idClienteSeleccionado]
+  );
+
+  const estadoCobro = React.useMemo(
+    () => evaluarCobroVenta({ totalVenta: totalDetalle, totalPagos, cliente: clienteSeleccionado }),
+    [totalDetalle, totalPagos, clienteSeleccionado]
+  );
+
   const diferencia = totalDetalle - totalPagos;
-  const diferenciaOk = Math.abs(diferencia) < 0.01;
+  const restante = Math.max(diferencia, 0);
+  const diferenciaOk = totalDetalle > 0 && !estadoCobro.excedeTotal && !estadoCobro.requiereFiado;
   const cantidadItems = detalles.reduce((sum, d) => sum + (Number(d?.cantidad) || 0), 0);
 
   // Filter productos
@@ -191,6 +210,9 @@ export function CrearVentaPage() {
   };
 
   const handleFormSubmit = async (data: CrearVentaFormData) => {
+    // Fiado eligibility is not part of the Zod schema (it depends on the
+    // selected client); block the submit here with the UI guidance shown.
+    if (!estadoCobro.cobroValido) return;
     try {
       await createMutation.mutateAsync(data);
       navigate('/ventas');
@@ -198,6 +220,14 @@ export function CrearVentaPage() {
       // Error handled by mutation
     }
   };
+
+  const clientesDisponibles = React.useMemo(
+    () =>
+      clientes.filter(
+        (c) => c.activo !== false && c.nombre.trim().toLowerCase() !== 'consumidor final'
+      ),
+    [clientes]
+  );
 
   return (
     <div className="space-y-6">
@@ -415,17 +445,54 @@ export function CrearVentaPage() {
                 icon={<Wallet className="h-4 w-4 text-primary" />}
                 title="Cobro"
                 extra={
-                  diferenciaOk && totalDetalle > 0 ? (
+                  estadoCobro.cobroValido && totalDetalle > 0 ? (
                     <Badge className="bg-green-600 hover:bg-green-600"><CheckCircle2 className="h-3 w-3 mr-1" />Listo</Badge>
                   ) : undefined
                 }
               />
 
+              {/* Cliente de la venta (obligatorio solo si queda saldo a fiado) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="pos-cliente"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Cliente
+                </label>
+                <Select
+                  value={idClienteSeleccionado ? String(idClienteSeleccionado) : ''}
+                  onValueChange={(value) =>
+                    setValue('idCliente', value ? Number(value) : undefined, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    })
+                  }
+                >
+                  <SelectTrigger id="pos-cliente" aria-label="Cliente" className="w-full">
+                    <SelectValue placeholder="Sin cliente (Consumidor Final)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Sin cliente (Consumidor Final)</SelectItem>
+                    {clientesDisponibles.map((cliente) => (
+                      <SelectItem key={cliente.id} value={String(cliente.id)}>
+                        {cliente.nombre} {cliente.apellido}
+                        {cliente.permiteFiado ? ' · Fiado' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {clienteSeleccionado && !esClienteHabilitadoFiado(clienteSeleccionado) && (
+                  <p className="text-xs text-muted-foreground">
+                    Este cliente no está habilitado para fiado.
+                  </p>
+                )}
+              </div>
+
               {pagoFields.map((field, index) => (
                 <div key={field.id} className="flex items-center gap-2 p-2 bg-muted/40 border rounded-lg">
                   <Select
                     value={pagos[index]?.metodoPago || 'Efectivo'}
-                    onValueChange={(value) => setValue(`pagos.${index}.metodoPago`, value as 'Efectivo' | 'TarjetaCredito' | 'TarjetaDebito' | 'Transferencia', { shouldValidate: true, shouldDirty: true })}
+                    onValueChange={(value) => setValue(`pagos.${index}.metodoPago`, value as MetodoPagoForm, { shouldValidate: true, shouldDirty: true })}
                   >
                     <SelectTrigger className="w-[140px]">
                       <SelectValue />
@@ -471,15 +538,21 @@ export function CrearVentaPage() {
                   <Plus className="h-4 w-4 mr-1" />
                   Agregar Pago
                 </Button>
-                {totalDetalle > 0 && !diferenciaOk && (
+                {totalDetalle > 0 && !diferenciaOk && !estadoCobro.excedeTotal && restante > 0 && (
                   <Button type="button" variant="secondary" onClick={handleCompletarPago}>
-                    Completar ${diferencia.toFixed(2)}
+                    Completar ${restante.toFixed(2)}
                   </Button>
                 )}
               </div>
 
               {errors.pagos && (
                 <p className="text-xs text-destructive">{errors.pagos.message || errors.pagos.root?.message}</p>
+              )}
+
+              {estadoCobro.error && (
+                <p className="text-xs text-destructive" data-testid="pos-cobro-error">
+                  {estadoCobro.error}
+                </p>
               )}
 
               <div className="border-t pt-2 space-y-1.5 text-sm">
@@ -490,9 +563,17 @@ export function CrearVentaPage() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Resta cobrar:</span>
                   <span className={diferenciaOk ? 'text-green-600 font-semibold tabular-nums' : 'text-destructive font-semibold tabular-nums'}>
-                    ${diferencia.toFixed(2)}
+                    ${restante.toFixed(2)}
                   </span>
                 </div>
+                {estadoCobro.saldoFiado > 0 && (
+                  <div className="flex justify-between" data-testid="pos-saldo-fiado">
+                    <span className="text-muted-foreground">Saldo fiado:</span>
+                    <span className="font-semibold text-amber-600 tabular-nums">
+                      ${estadoCobro.saldoFiado.toFixed(2)}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -509,17 +590,12 @@ export function CrearVentaPage() {
               <Button
                 type="submit"
                 className="flex-1 bg-green-600 hover:bg-green-700"
-                disabled={createMutation.isPending || totalDetalle === 0 || !diferenciaOk}
+                disabled={createMutation.isPending || totalDetalle === 0 || !estadoCobro.cobroValido}
               >
                 {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Registrar Venta
               </Button>
             </div>
-            {!diferenciaOk && totalDetalle > 0 && (
-              <p className="text-xs text-muted-foreground text-center">
-                El cobro debe igualar al total para registrar la venta
-              </p>
-            )}
           </div>
         </div>
       </form>

@@ -11,5 +11,6 @@ namespace API.Services.Ventas
         Task<VentaListResponse> ObtenerTodasLasVentasAsync(int page, int pageSize, DateTime? fechaDesde, DateTime? fechaHasta, CancellationToken ct);
         Task<List<DetalleVentaResponse>> ObtenerDetallesVentaAsync(int ventaId, CancellationToken ct);
         Task<List<PagoResponse>> ObtenerPagosVentaAsync(int ventaId, CancellationToken ct);
+        Task<PagoResponse> RegistrarPagoVentaAsync(int ventaId, RegistrarPagoVentaRequest request, CancellationToken ct);
     }
 }

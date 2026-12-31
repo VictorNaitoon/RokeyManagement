@@ -763,6 +763,15 @@ namespace API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("FechaPago")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("IdCaja")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("IdUsuario")
+                        .HasColumnType("integer");
+
                     b.Property<int>("IdVenta")
                         .HasColumnType("integer");
 
@@ -773,6 +782,10 @@ namespace API.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IdCaja");
+
+                    b.HasIndex("IdUsuario");
 
                     b.HasIndex("IdVenta");
 
@@ -1217,6 +1230,9 @@ namespace API.Migrations
                     b.Property<DateTime>("FechaVenta")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("IdCaja")
+                        .HasColumnType("integer");
+
                     b.Property<int>("IdCliente")
                         .HasColumnType("integer");
 
@@ -1234,6 +1250,8 @@ namespace API.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IdCaja");
 
                     b.HasIndex("IdCliente");
 
@@ -1577,11 +1595,25 @@ namespace API.Migrations
 
             modelBuilder.Entity("API.Models.Pago", b =>
                 {
+                    b.HasOne("API.Models.Caja", "Caja")
+                        .WithMany()
+                        .HasForeignKey("IdCaja")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("API.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("IdUsuario")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("API.Models.Venta", "Venta")
                         .WithMany("Pagos")
                         .HasForeignKey("IdVenta")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Caja");
+
+                    b.Navigation("Usuario");
 
                     b.Navigation("Venta");
                 });
@@ -1729,6 +1761,11 @@ namespace API.Migrations
 
             modelBuilder.Entity("API.Models.Venta", b =>
                 {
+                    b.HasOne("API.Models.Caja", "Caja")
+                        .WithMany()
+                        .HasForeignKey("IdCaja")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("API.Models.Cliente", "Cliente")
                         .WithMany("Ventas")
                         .HasForeignKey("IdCliente")
@@ -1751,6 +1788,8 @@ namespace API.Migrations
                         .HasForeignKey("Id_negocio")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Caja");
 
                     b.Navigation("Cliente");
 

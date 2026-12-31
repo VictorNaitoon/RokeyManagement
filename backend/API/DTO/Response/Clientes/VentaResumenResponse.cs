@@ -9,6 +9,8 @@ namespace API.DTO.Response.Clientes
         decimal TotalVenta,
         string Estado,
         int CantidadItems,
-        List<string> MetodosPago
+        List<string> MetodosPago,
+        decimal TotalPagado = 0,
+        decimal SaldoPendiente = 0
     );
 }

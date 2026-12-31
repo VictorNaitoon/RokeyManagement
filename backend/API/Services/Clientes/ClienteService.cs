@@ -212,14 +212,22 @@ namespace API.Services.Clientes
                 .ToListAsync(ct);
 
             // Mapear a VentaResumenResponse
-            var items = ventas.Select(v => new VentaResumenResponse(
-                v.Id,
-                v.FechaVenta,
-                v.TotalVenta,
-                v.Anulada ? "Anulada" : "Activa",
-                v.DetallesVenta.Sum(d => d.Cantidad),
-                v.Pagos.Select(p => p.MetodoPago.ToString()).ToList()
-            )).ToList();
+            var items = ventas.Select(v =>
+            {
+                var totalPagado = v.Pagos.Sum(p => p.Monto);
+                var saldoPendiente = v.Anulada ? 0m : Math.Max(v.TotalVenta - totalPagado, 0m);
+
+                return new VentaResumenResponse(
+                    v.Id,
+                    v.FechaVenta,
+                    v.TotalVenta,
+                    v.Anulada ? "Anulada" : "Activa",
+                    v.DetallesVenta.Sum(d => d.Cantidad),
+                    v.Pagos.Select(p => p.MetodoPago.ToString()).ToList(),
+                    totalPagado,
+                    saldoPendiente
+                );
+            }).ToList();
 
             return new VentaClienteListResponse
             {
@@ -241,7 +249,7 @@ namespace API.Services.Clientes
             if (cliente == null)
             {
                 return new SaldoClienteResponse(
-                    0, "", 0, 0, 0, 0, 0, false, 0, new List<VentaResumenResponse>()
+                    0, "", 0, 0, 0, null, null, false, 0, new List<VentaResumenResponse>()
                 );
             }
 
@@ -273,15 +281,29 @@ namespace API.Services.Clientes
                         venta.TotalVenta,
                         "Pendiente",
                         venta.DetallesVenta.Sum(d => d.Cantidad),
-                        venta.Pagos.Select(p => p.MetodoPago.ToString()).ToList()
+                        venta.Pagos.Select(p => p.MetodoPago.ToString()).ToList(),
+                        montoPagado,
+                        venta.TotalVenta - montoPagado
                     ));
                 }
             }
 
             var saldoPendiente = totalVentasFiado - totalPagado;
-            var limiteCredito = cliente.LimiteCredito ?? 0;
-            var creditoDisponible = limiteCredito - saldoPendiente;
-            if (creditoDisponible < 0) creditoDisponible = 0;
+            var limiteCredito = cliente.LimiteCredito;
+            decimal? creditoDisponible;
+            if (!cliente.PermiteFiado)
+            {
+                creditoDisponible = 0m;
+            }
+            else if (limiteCredito == null)
+            {
+                // PermiteFiado = true y LimiteCredito null: sin límite de crédito.
+                creditoDisponible = null;
+            }
+            else
+            {
+                creditoDisponible = Math.Max(limiteCredito.Value - saldoPendiente, 0m);
+            }
 
             return new SaldoClienteResponse(
                 cliente.Id,
@@ -310,11 +332,12 @@ namespace API.Services.Clientes
                 return new List<PagoClienteResponse>();
             }
 
-            // Obtener todos los pagos de todas las ventas del cliente
+            // Obtener todos los pagos de todas las ventas del cliente, ordenados por fecha efectiva
+            // (FechaPago; los pagos legacy sin FechaPago usan la fecha de la venta).
             var pagos = await _context.Pagos
                 .Where(p => p.Venta.IdCliente == clienteId && p.Venta.Id_negocio == idNegocio)
                 .Include(p => p.Venta)
-                .OrderByDescending(p => p.Venta.FechaVenta)
+                .OrderByDescending(p => p.FechaPago ?? p.Venta.FechaVenta)
                 .ToListAsync(ct);
 
             // Mapear a PagoClienteResponse
@@ -324,7 +347,9 @@ namespace API.Services.Clientes
                 p.Venta.FechaVenta,
                 p.MetodoPago.ToString(),
                 p.Monto,
-                null // NumeroComprobante no existe en el modelo actual
+                null, // NumeroComprobante no existe en el modelo actual
+                p.FechaPago,
+                p.IdCaja
             )).ToList();
         }
     }

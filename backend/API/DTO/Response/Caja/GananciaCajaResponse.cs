@@ -1,4 +1,4 @@
-namespace API.DTO.Response.Caja
+﻿namespace API.DTO.Response.Caja
 {
     /// <summary>
     /// Resumen de una caja: ganancia real (margen por producto vendido), total vendido,
@@ -26,6 +26,11 @@ namespace API.DTO.Response.Caja
         /// Costo de la mercadería vendida: suma de PrecioCompra * Cantidad de las ventas activas.
         /// </summary>
         public decimal CostoVendido { get; set; }
+
+        /// <summary>
+        /// Saldo pendiente por cobrar de las ventas activas de la caja (fiado/seña).
+        /// </summary>
+        public decimal SaldoPendienteCobro { get; set; }
 
         /// <summary>
         /// Monto cobrado por medio de pago en las ventas activas, ordenado por monto descendente.
