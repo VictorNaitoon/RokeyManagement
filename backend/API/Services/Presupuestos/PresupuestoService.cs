@@ -16,13 +16,20 @@ namespace API.Services.Presupuestos
         private readonly ICurrentUserService _currentUser;
         private readonly IAuditoriaService _auditoriaService;
         private readonly ILogger<PresupuestoService> _logger;
+        private readonly TimeProvider _timeProvider;
 
-        public PresupuestoService(AppDbContext context, ICurrentUserService currentUser, IAuditoriaService auditoriaService, ILogger<PresupuestoService> logger)
+        public PresupuestoService(
+            AppDbContext context,
+            ICurrentUserService currentUser,
+            IAuditoriaService auditoriaService,
+            ILogger<PresupuestoService> logger,
+            TimeProvider? timeProvider = null)
         {
             _context = context;
             _currentUser = currentUser;
             _auditoriaService = auditoriaService;
             _logger = logger;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public async Task<PresupuestoResponse> CreateAsync(CreatePresupuestoRequest request, CancellationToken ct)
@@ -98,11 +105,12 @@ namespace API.Services.Presupuestos
                 _logger.LogInformation("CreateAsync - Usando Consumidor Final: {ClienteId}", idCliente);
             }
 
-            // 5. Fecha de vencimiento: usar la especificada o 30 días por defecto
-            // Nota: PostgreSQL requiere UTC para timestamp with time zone
+            // 5. Fecha de vencimiento: usar la especificada o 30 días por defecto.
+            // Es una fecha calendario de Argentina, no un instante: se guarda como medianoche UTC
+            // de ese dia para que el dia elegido no se corra al convertirlo a UTC.
             var fechaVencimiento = request.FechaVencimiento.HasValue
-                ? DateTime.SpecifyKind(request.FechaVencimiento.Value, DateTimeKind.Utc)
-                : DateTime.UtcNow.AddDays(30);
+                ? DateTime.SpecifyKind(request.FechaVencimiento.Value.Date, DateTimeKind.Utc)
+                : DateTime.SpecifyKind(ArgentinaTime.Today(_timeProvider).AddDays(30), DateTimeKind.Utc);
 
             // 6. Crear el presupuesto
             var presupuesto = new Presupuesto
@@ -179,11 +187,12 @@ namespace API.Services.Presupuestos
                 .OrderByDescending(p => p.FechaEmision)
                 .ToListAsync(ct);
 
+            var hoyArgentina = ArgentinaTime.Today(_timeProvider);
             var items = presupuestos.Select(p =>
             {
-                // Auto-evaluar estado Vencido
+                // Auto-evaluar estado Vencido (dia calendario de Argentina)
                 var estadoMostrar = p.Estado;
-                if (p.Estado == Enums.EstadoPresupuesto.Pendiente && p.FechaVencimiento < DateTime.UtcNow.Date)
+                if (p.Estado == Enums.EstadoPresupuesto.Pendiente && p.FechaVencimiento.Date < hoyArgentina)
                 {
                     estadoMostrar = Enums.EstadoPresupuesto.Vencido;
                 }
@@ -221,9 +230,10 @@ namespace API.Services.Presupuestos
                 throw new InvalidOperationException("Presupuesto no encontrado");
             }
 
-            // Auto-evaluar estado Vencido
+            // Auto-evaluar estado Vencido (dia calendario de Argentina)
             var estadoMostrar = presupuesto.Estado;
-            if (presupuesto.Estado == Enums.EstadoPresupuesto.Pendiente && presupuesto.FechaVencimiento < DateTime.UtcNow.Date)
+            if (presupuesto.Estado == Enums.EstadoPresupuesto.Pendiente
+                && presupuesto.FechaVencimiento.Date < ArgentinaTime.Today(_timeProvider))
             {
                 estadoMostrar = Enums.EstadoPresupuesto.Vencido;
             }

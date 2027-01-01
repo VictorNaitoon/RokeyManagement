@@ -10,8 +10,6 @@ namespace API.Services.Informes
 {
     public class InformesService : IInformesService
     {
-        private static readonly TimeSpan ArgentinaUtcOffset = TimeSpan.FromHours(-3);
-
         private readonly AppDbContext _context;
         private readonly ICurrentUserService _currentUser;
         private readonly TimeProvider _timeProvider;
@@ -21,22 +19,6 @@ namespace API.Services.Informes
             _context = context;
             _currentUser = currentUser;
             _timeProvider = timeProvider ?? TimeProvider.System;
-        }
-
-        private static DateTime ArgentinaLocalDateToUtcStart(DateTime date)
-        {
-            var localMidnight = new DateTime(date.Year, date.Month, date.Day, 0, 0, 0, DateTimeKind.Unspecified);
-            return DateTime.SpecifyKind(localMidnight - ArgentinaUtcOffset, DateTimeKind.Utc);
-        }
-
-        private static DateTime ArgentinaLocalDateToUtcEnd(DateTime date)
-        {
-            return ArgentinaLocalDateToUtcStart(date.AddDays(1)).AddTicks(-1);
-        }
-
-        private static DateTime UtcToArgentinaLocal(DateTime utc)
-        {
-            return DateTime.SpecifyKind(utc + ArgentinaUtcOffset, DateTimeKind.Unspecified);
         }
 
         /// <summary>
@@ -55,8 +37,8 @@ namespace API.Services.Informes
             {
                 var desdeDate = fechaDesde.Value.Date;
                 var hastaDate = fechaHasta.Value.Date;
-                desde = ArgentinaLocalDateToUtcStart(desdeDate);
-                hasta = ArgentinaLocalDateToUtcEnd(hastaDate);
+                desde = ArgentinaTime.LocalDateToUtcStart(desdeDate);
+                hasta = ArgentinaTime.LocalDateToUtcEnd(hastaDate);
             }
             else
             {
@@ -71,26 +53,26 @@ namespace API.Services.Informes
 
                 // Use preset or default to "mes"
                 var presetNormalizado = (preset ?? "mes").ToLowerInvariant();
-                var ahoraLocal = UtcToArgentinaLocal(ahora);
+                var ahoraLocal = ArgentinaTime.UtcToLocal(ahora);
 
                 switch (presetNormalizado)
                 {
                     case "hoy":
                         // Start of today in Argentina, up to the current instant.
-                        desde = ArgentinaLocalDateToUtcStart(ahoraLocal);
+                        desde = ArgentinaTime.LocalDateToUtcStart(ahoraLocal);
                         hasta = ahora;
                         break;
                     case "semana":
                         // Start of current week (Monday) in Argentina, up to the current instant.
                         var diff = ((int)ahoraLocal.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
-                        desde = ArgentinaLocalDateToUtcStart(ahoraLocal.AddDays(-diff));
+                        desde = ArgentinaTime.LocalDateToUtcStart(ahoraLocal.AddDays(-diff));
                         hasta = ahora;
                         break;
                     case "mes":
                     default:
                         // Start of current month in Argentina, up to the current instant.
                         var inicioMesLocal = new DateTime(ahoraLocal.Year, ahoraLocal.Month, 1);
-                        desde = ArgentinaLocalDateToUtcStart(inicioMesLocal);
+                        desde = ArgentinaTime.LocalDateToUtcStart(inicioMesLocal);
                         hasta = ahora;
                         break;
                 }
@@ -176,8 +158,8 @@ namespace API.Services.Informes
             var costoVendido = await CalcularCostoVendidoAsync(
                 ventasActivas.Select(v => v.Id).ToList(), negocioId, ct);
 
-            var desdeLocal = UtcToArgentinaLocal(desde);
-            var hastaLocal = UtcToArgentinaLocal(hasta);
+            var desdeLocal = ArgentinaTime.UtcToLocal(desde);
+            var hastaLocal = ArgentinaTime.UtcToLocal(hasta);
 
             return new VentasResumenResponse(
                 TotalVentas: totalVentas,

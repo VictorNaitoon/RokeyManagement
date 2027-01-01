@@ -559,15 +559,17 @@ namespace API.Services.Ventas
                 .Include(v => v.Pagos)
                 .AsQueryable();
 
-            // Filtrar por rango de fechas
+            // Filtrar por rango de fechas: fechaDesde/fechaHasta son dias calendario de Argentina (UTC-3)
             if (fechaDesde.HasValue)
             {
-                query = query.Where(v => v.FechaVenta >= fechaDesde.Value);
+                var desdeUtc = ArgentinaTime.LocalDateToUtcStart(fechaDesde.Value);
+                query = query.Where(v => v.FechaVenta >= desdeUtc);
             }
 
             if (fechaHasta.HasValue)
             {
-                query = query.Where(v => v.FechaVenta <= fechaHasta.Value);
+                var hastaUtc = ArgentinaTime.LocalDateToUtcEnd(fechaHasta.Value);
+                query = query.Where(v => v.FechaVenta <= hastaUtc);
             }
 
             // Contar total

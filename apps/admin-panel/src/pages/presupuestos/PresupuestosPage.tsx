@@ -21,6 +21,7 @@ import {
   canManagePresupuestos,
 } from '@/hooks';
 import type { PresupuestoListItem, CrearPresupuestoRequest } from '@/types';
+import { formatCalendarDate } from '@/lib/format';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -111,7 +112,7 @@ export function PresupuestosPage() {
       header: 'Vencimiento',
       cell: ({ getValue }) => {
         const date = getValue() as string;
-        return new Date(date).toLocaleDateString('es-AR');
+        return formatCalendarDate(date);
       },
     },
     {

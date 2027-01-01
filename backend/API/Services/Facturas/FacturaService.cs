@@ -147,15 +147,17 @@ namespace API.Services.Facturas
                 .Where(f => f.Id_negocio == _currentUser.NegocioId)
                 .AsQueryable();
 
-            // Filtrar por rango de fechas
+            // Filtrar por rango de fechas: fechaDesde/fechaHasta son dias calendario de Argentina (UTC-3)
             if (fechaDesde.HasValue)
             {
-                query = query.Where(f => f.FechaRealizada >= fechaDesde.Value);
+                var desdeUtc = ArgentinaTime.LocalDateToUtcStart(fechaDesde.Value);
+                query = query.Where(f => f.FechaRealizada >= desdeUtc);
             }
 
             if (fechaHasta.HasValue)
             {
-                query = query.Where(f => f.FechaRealizada <= fechaHasta.Value);
+                var hastaUtc = ArgentinaTime.LocalDateToUtcEnd(fechaHasta.Value);
+                query = query.Where(f => f.FechaRealizada <= hastaUtc);
             }
 
             // Contar total

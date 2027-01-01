@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { type PresupuestoFormData } from '@/lib/schemas';
+import { argentinaDateString } from '@/lib/format';
 import { useClientes, useProductos } from '@/hooks';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Cliente, Producto } from '@/types';
@@ -45,7 +46,7 @@ export function PresupuestoFormDialog({
 
   const [idCliente, setIdCliente] = useState<number | null>(null);
   const [fechaVencimiento, setFechaVencimiento] = useState(
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    argentinaDateString(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
   );
   const [detalles, setDetalles] = useState<Array<{ idProducto: number; cantidad: number; precioPactado: number }>>([
     { idProducto: 0, cantidad: 1, precioPactado: 0 }

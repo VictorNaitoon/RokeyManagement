@@ -19,6 +19,7 @@ import {
 import {
   usePresupuesto,
 } from '@/hooks';
+import { formatCalendarDate } from '@/lib/format';
 import { Loader2, ArrowRight, X } from 'lucide-react';
 
 interface PresupuestoDetalleDialogProps {
@@ -84,7 +85,7 @@ export function PresupuestoDetalleDialog({
               </div>
               <div>
                 <Label className="text-muted-foreground">Fecha de Vencimiento</Label>
-                <p>{new Date(detalle.fechaVencimiento).toLocaleDateString('es-AR')}</p>
+                <p>{formatCalendarDate(detalle.fechaVencimiento)}</p>
               </div>
               <div>
                 <Label className="text-muted-foreground">Vendedor</Label>
