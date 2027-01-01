@@ -12,6 +12,41 @@ const currencyFormatter = new Intl.NumberFormat('es-AR', {
 
 const numberFormatter = new Intl.NumberFormat('es-AR');
 
+const argentinaDateFormatter = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'America/Argentina/Buenos_Aires',
+});
+
+const argentinaIsoDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'America/Argentina/Buenos_Aires',
+});
+
+/** Matches an explicit UTC/offset designator at the end of an ISO timestamp. */
+const EXPLICIT_ZONE_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/** Formats the YYYY-MM-DD date part as dd/MM/yyyy without any timezone conversion. */
+function formatDatePart(iso: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
 /**
  * Format an ARS amount without decimals (matches the dashboard voice)
  */
@@ -40,20 +75,39 @@ export function formatHora(iso: string): string {
 }
 
 /**
- * Format an ISO date or DateTime as dd/MM/yyyy using only its date part.
- * The backend serializes DateTime with a time component (and sometimes a Z
- * suffix), so parsing the whole value as local time could shift the day in
- * UTC-3 or throw "Invalid time value". A midday local date avoids both.
+ * Format an ISO timestamp as dd/MM/yyyy using the Argentina calendar day.
+ * Timestamps with an explicit zone are real instants and must be converted:
+ * at 21:00 Argentina UTC is already the next day. Values without a zone
+ * (or date-only yyyy-MM-dd) keep their literal calendar date.
  */
 export function formatFecha(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const datePart = iso.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return '—';
-  const date = new Date(`${datePart}T12:00:00`);
+  const value = iso.trim();
+  if (!EXPLICIT_ZONE_RE.test(value)) {
+    return formatDatePart(value) ?? '—';
+  }
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date);
+  return argentinaDateFormatter.format(date);
+}
+
+/**
+ * Format a calendar date stored as UTC midnight (for example a quote due date).
+ * The stored date part is the intended day and must not be shifted to UTC-3.
+ */
+export function formatCalendarDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return formatDatePart(iso.trim()) ?? '—';
+}
+
+/**
+ * Return the Argentina calendar date (YYYY-MM-DD) for the given instant.
+ * A quote created after 21:00 Argentina must use the same Argentina day, not
+ * the next UTC day.
+ */
+export function argentinaDateString(date: Date = new Date()): string {
+  const parts = argentinaIsoDateFormatter.formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }

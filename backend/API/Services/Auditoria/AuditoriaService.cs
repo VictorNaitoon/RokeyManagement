@@ -104,14 +104,17 @@ namespace API.Services.Auditoria
                 query = query.Where(a => a.IdUsuario == filtro.IdUsuario.Value);
             }
 
+            // Fechas de filtro: dias calendario de Argentina (UTC-3)
             if (filtro.FechaDesde.HasValue)
             {
-                query = query.Where(a => a.Fecha >= filtro.FechaDesde.Value);
+                var desdeUtc = ArgentinaTime.LocalDateToUtcStart(filtro.FechaDesde.Value);
+                query = query.Where(a => a.Fecha >= desdeUtc);
             }
 
             if (filtro.FechaHasta.HasValue)
             {
-                query = query.Where(a => a.Fecha <= filtro.FechaHasta.Value.Date.AddDays(1).AddTicks(-1));
+                var hastaUtc = ArgentinaTime.LocalDateToUtcEnd(filtro.FechaHasta.Value);
+                query = query.Where(a => a.Fecha <= hastaUtc);
             }
 
             if (filtro.IdRegistro.HasValue)

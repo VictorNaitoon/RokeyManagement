@@ -1,3 +1,4 @@
+using API.Services.Common;
 using FluentValidation;
 using API.DTO.Request.Presupuestos;
 
@@ -5,13 +6,17 @@ namespace API.DTO.Request.Presupuestos
 {
     public class CreatePresupuestoValidator : AbstractValidator<CreatePresupuestoRequest>
     {
-        public CreatePresupuestoValidator()
+        private readonly TimeProvider _timeProvider;
+
+        public CreatePresupuestoValidator(TimeProvider? timeProvider = null)
         {
+            _timeProvider = timeProvider ?? TimeProvider.System;
+
             RuleFor(x => x.Detalles)
                 .NotEmpty().WithMessage("El presupuesto debe tener al menos un producto.");
 
             RuleFor(x => x.FechaVencimiento)
-                .GreaterThan(DateTime.Now.Date)
+                .Must(fecha => fecha.HasValue && fecha.Value.Date > ArgentinaTime.Today(_timeProvider))
                 .WithMessage("La fecha de vencimiento debe ser futura.")
                 .When(x => x.FechaVencimiento.HasValue);
 

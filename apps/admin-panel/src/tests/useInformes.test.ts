@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildParams } from '@/hooks/useInformes';
-import { formatFecha } from '@/lib/format';
+import { formatFecha, formatCalendarDate, argentinaDateString } from '@/lib/format';
 import type { InformesFilter } from '@/types/informes.types';
 
 describe('useInformes buildParams (R07 - Fixed Param Mapping)', () => {
@@ -96,6 +96,11 @@ describe('formatFecha (reportes de compras)', () => {
     expect(formatFecha('2026-01-10T23:30:00Z')).toBe('10/01/2026');
   });
 
+  it('usa el día argentino cuando en UTC ya es el día siguiente (después de las 21)', () => {
+    // 2026-01-11 00:30 UTC = 2026-01-10 21:30 en Argentina
+    expect(formatFecha('2026-01-11T00:30:00Z')).toBe('10/01/2026');
+  });
+
   it('acepta una fecha pura yyyy-MM-dd', () => {
     expect(formatFecha('2026-01-10')).toBe('10/01/2026');
   });
@@ -103,5 +108,24 @@ describe('formatFecha (reportes de compras)', () => {
   it('devuelve un placeholder para valores vacíos o inválidos en vez de romper la página', () => {
     expect(formatFecha('')).toBe('—');
     expect(formatFecha('no-es-una-fecha')).toBe('—');
+  });
+});
+
+describe('formatCalendarDate (fechas calendario guardadas como medianoche UTC)', () => {
+  it('muestra el día calendario sin correrlo en UTC-3', () => {
+    expect(formatCalendarDate('2026-12-31T00:00:00Z')).toBe('31/12/2026');
+    expect(formatCalendarDate('2026-12-31')).toBe('31/12/2026');
+  });
+});
+
+describe('argentinaDateString (fecha por defecto de presupuestos)', () => {
+  it('usa el día argentino después de las 21', () => {
+    // 2026-12-28 00:30 UTC = 2026-12-27 21:30 en Argentina
+    expect(argentinaDateString(new Date('2026-12-28T00:30:00Z'))).toBe('2026-12-27');
+  });
+
+  it('suma 30 días calendario sobre el día argentino', () => {
+    const en30Dias = new Date(Date.parse('2026-12-28T00:30:00Z') + 30 * 24 * 60 * 60 * 1000);
+    expect(argentinaDateString(en30Dias)).toBe('2027-01-26');
   });
 });
